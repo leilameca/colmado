@@ -30,18 +30,20 @@ async function chequea(nombre) { // tamaños, texto cortado y desbordes en la pa
 const vistas = new Set();
 async function mira(nombre) { if (vistas.has(nombre)) return; vistas.add(nombre); await espera(60); await chequea(nombre); await foto(String(vistas.size).padStart(2, '0') + '_' + nombre); }
 
-let escenaClics = 0;
+let escenaClics = 0, puertas = 0, escritas = 0;
 async function atiende() { // resuelve el estado actual del mostrador con lo que ve un jugador
   const v = await ver(), a = v.act; if (!a) return;
   const f = v.s.fiados[a.k];
   if (a.etapa === 'abono') { await mira('abono'); return pulsa('[data-a=abono]'); }
   if (a.etapa === 'busca') {
     if (a.pesa) {
-      const pide = a.items.find(i => i.id === a.pesa.id).q; await mira('pesa');
+      const pide = a.items.find(i => i.id === a.pesa.id).q; await mira(['arroz', 'habichuelas', 'azucar'].includes(a.pesa.id) ? 'pesa' : 'cuenta');
+      if (pide > 1 && ++escritas % 2) { await js(`(()=>{const c=document.getElementById('cant');c.focus();c.select()})()`); await cdp('Input.insertText', { text: String(pide) }); await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); return espera(25); }
       while ((await ver()).act?.pesa?.lb < pide) await pulsa('[data-a="libra:1"]');
       return pulsa('[data-a=pesaSi]');
     }
-    const i = a.items.find(x => x.h < x.q); await mira('pedido');
+    const i = a.items.find(x => x.h < x.q && !x.b); await mira('pedido');
+    if (!i) { const f = a.items.some(x => x.b && ['agua', 'refresco', 'leche'].includes(x.id)); if (await js(`document.getElementById('puerta_abierta').style.display===''`)) { puertas++; await mira('nevera_abierta'); } else if (!f) await mira('buscando'); return espera(20); }
     if (v.s.inv[i.id].q < i.q) { await mira('falta'); const o = await js(`document.querySelector('.fila.falta .bot').dataset.a`); return pulsa(`[data-a="${o}"]`); }
     // primero intenta en el propio local; si no se ve, usa la lista
     const enEscena = await js(`(()=>{const e=document.querySelector('#fondo [data-p="${i.id}"]');if(!e)return null;const b=e.getBoundingClientRect();for(const [u,w] of [[.5,.5],[.3,.5],[.7,.5],[.5,.7]]){const x=b.x+b.width*u,y=b.y+b.height*w,t=document.elementFromPoint(x,y);if(t&&t.closest('[data-p]')===e)return{x,y}}return null})()`);
@@ -101,9 +103,24 @@ async function atiende() { // resuelve el estado actual del mostrador con lo que
     }
     if (d < +dias) { await pulsa('[data-a=siguiente]'); }
   }
-  if (extra) await dificiles();
+  await ordenar(); if (extra) await dificiles();
+  console.log('nevera abierta vista:', puertas, '· cantidades escritas:', Math.ceil(escritas / 2));
   console.log('toques en productos del local:', escenaClics); fin(0);
 })().catch(e => { console.log('FALLA', e.message); fin(1); });
+async function ordenar() { // cambia productos de lugar, llena el estante nuevo y abre una partida vieja
+  await pulsa('[data-a=siguiente]'); await pulsa('[data-a="abre:inventario"]'); await pulsa('[data-a="abre:ordenar"]'); await mira('ordenar');
+  await pulsa('[data-a="mueve:arroz"]'); await mira('ordenar_marcado'); await pulsa('[data-a="mueve:cafe"]');
+  const l = (await ver()).s.lugar; console.log('ordenar:', l[2] === 'arroz' && l[7] === 'cafe' ? 'cambia y se guarda' : 'FALLA');
+  await mira('ordenado');
+  for (const id of ['cafe', 'espaguetis', 'jabon', 'papitas']) { await pulsa('[data-a="abre:suplidores"]'); if (!await js(`document.querySelector('[data-a="comprar:${id},1"]').disabled`)) await pulsa(`[data-a="comprar:${id},1"]`); }
+  await pulsa('#panel .x'); await espera(3300); await mira('estante_nuevo_lleno'); console.log('unidades en el estante nuevo:', await js(`document.querySelectorAll('#Estante_nuevo [data-p]').length`));
+  const s = (await ver()).s; await pulsa('[data-a="abre:pausa"]'); await pulsa('[data-a=salir]');
+  await js(`(()=>{const k='mi-colmadito-rd',d=JSON.parse(localStorage.getItem(k));delete d.lugar;localStorage.setItem(k,JSON.stringify(d))})()`); await cdp('Page.reload'); await espera(500);
+  await aTiempo(() => js(`!!document.querySelector('[data-a=continuar]')`)); await pulsa('[data-a=continuar]'); const v = (await ver()).s;
+  console.log('partida vieja:', v.caja === s.caja && v.dia === s.dia && JSON.stringify(v.inv) === JSON.stringify(s.inv) ? 'conserva todo' : 'FALLA'); await pulsa('[data-a=abrir]');
+  for (;;) { const w = await aTiempo(async () => { const w = await ver(); return w.act || w.vista === 'cierre' ? w : 0; }); if (w.vista === 'cierre') break; await atiende().catch(e => { if (!/No existe|Desactivado/.test(e.message)) throw e; }); }
+  if (!await js('Reglas.valido(verJuego().s)')) throw Error('Las cuentas no cuadran');
+}
 async function dificiles() {
   // mantener Enter pulsado cuenta una sola vez
   await pulsa('[data-a=siguiente]'); await pulsa('[data-a=abrir]');

@@ -1,7 +1,7 @@
 // Guardado local con versión y copia de respaldo. Nada sale del equipo.
 const Guardado = (() => {
   const K = 'mi-colmadito-rd', KR = K + '-respaldo', KA = K + '-ajustes';
-  const lee = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const lee = k => { try { const d = JSON.parse(localStorage.getItem(k)); return k === KA ? d : Reglas.completa(d); } catch { return null; } };
   const base = { musica: 4, efectos: 7, tranquilo: false, calma: matchMedia('(prefers-reduced-motion: reduce)').matches, grande: false };
   return {
     guardar(s) {

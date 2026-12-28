@@ -173,3 +173,9 @@ html.grande #nav button { font-size: 12.5px; }
 html.grande .compra { gap: 5px; padding-right: 6px; } html.grande .compra .bot { font-size: .82rem; }
 @media (max-height: 620px) and (orientation: landscape) { html.grande .compra .pic { display: none; } html.grande .compra { padding-left: 10px; } html.grande .compra .bot { flex-basis: 88px; padding: 4px 2px; } }
 html.grande .compra > span { font-size: .84rem; }
+
+.cant { display: flex; align-items: center; gap: 8px; font-weight: 800; margin-bottom: 4px; }
+.cant input { width: 92px; height: 56px; padding: 0 6px; text-align: center; font-size: 1.8rem; font-weight: 900; color: var(--verde); }
+.prod.on { background: #FFF1C4; outline: 3px solid var(--verde); outline-offset: -3px; }
+button.prod:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 799px) and (orientation: portrait) { html.grande #hud small { font-size: 12.5px; } html.grande #hud b { font-size: 15.5px; } }

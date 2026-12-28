@@ -21,7 +21,7 @@ const Reglas = (() => {
       v: BALANCE.version, semilla: o.semilla ?? 1, dia: 1, minuto: BALANCE.abre, fase: 'preparar',
       caja: BALANCE.cajaInicial, rep: BALANCE.repInicial, nivel: 1, tx: 0,
       nombre: o.nombre || 'Mi Colmadito', avatar: o.avatar || 'duena', piel: o.piel || null, camisa: o.camisa || null,
-      inv: {}, fiados: {}, mejoras: {}, logros: {}, tuto: {}, hoy: hoyVacio(), plan: null, historial: []
+      lugar: [...LUGARES], inv: {}, fiados: {}, mejoras: {}, logros: {}, tuto: {}, hoy: hoyVacio(), plan: null, historial: []
     };
     for (const id in PRODUCTOS) { const p = PRODUCTOS[id]; s.inv[id] = { q: p.ini, v: p.ini * p.costo }; }
     for (const k in CLIENTES) s.fiados[k] = { saldo: CLIENTES[k].saldo, conf: CLIENTES[k].conf, pidio: 0, hist: CLIENTES[k].saldo ? [{ d: 0, t: 'Cuenta anterior', m: CLIENTES[k].saldo }] : [] };
@@ -219,6 +219,16 @@ const Reglas = (() => {
   }
   const porReponer = s => Object.keys(PRODUCTOS).filter(id => s.inv[id].q < PRODUCTOS[id].ini * .35);
 
+  // Cambia dos productos de sitio. Lo frío solo va en la nevera.
+  function mover(s, a, b) {
+    const i = s.lugar.indexOf(a), j = s.lugar.indexOf(b);
+    if (i < 0 || j < 0 || i === j) return no('Elige dos productos distintos.');
+    if (!!PRODUCTOS[a].frio !== !!PRODUCTOS[b].frio) return no('Lo frío va en la nevera y lo seco fuera.');
+    s.lugar[i] = b; s.lugar[j] = a; return { ok: true };
+  }
+  // Las partidas guardadas antes de esta mejora no traen los lugares.
+  const completa = s => { if (s && typeof s === 'object' && s.lugar === undefined) s.lugar = [...LUGARES]; return s; };
+
   // Comprueba que las cuentas cuadran; se usa en pruebas y al cargar.
   function valido(s) {
     try {
@@ -226,11 +236,12 @@ const Reglas = (() => {
       if (!entero(s.caja) || s.caja < 0 || !(s.rep >= 0 && s.rep <= 100) || !Number.isFinite(s.minuto) || !entero(s.semilla) || !entero(s.tx)) return false;
       for (const id in PRODUCTOS) { const i = s.inv[id]; if (!i || !entero(i.q) || i.q < 0 || !entero(i.v) || i.v < 0) return false; }
       for (const k in CLIENTES) { const f = s.fiados[k]; if (!f || !entero(f.saldo) || f.saldo < 0 || !Array.isArray(f.hist)) return false; }
+      if (!Array.isArray(s.lugar) || s.lugar.length !== LUGARES.length || new Set(s.lugar).size !== LUGARES.length || !s.lugar.every((id, i) => PRODUCTOS[id] && !!PRODUCTOS[id].frio === i >= 12)) return false;
       if (!s.plan || !Array.isArray(s.plan.visitas) || !entero(s.plan.hechas)) return false;
       if (!s.plan.visitas.every(v => CLIENTES[v.k] && v.items.every(i => PRODUCTOS[i.id]))) return false;
       return !!(s.hoy && s.mejoras && s.logros && s.tuto && Array.isArray(s.historial)) && resumen(s).esperado === s.caja;
     } catch { return false; }
   }
 
-  return { nueva, total, capacidad, valorInventario, porCobrar, equipos, patrimonio, cambiaRep, esQuincena, vender, abonar, pedirAbono, precioCompra, comprar, puedeMejora, comprarMejora, planear, abrir, siguienteVisita, sinLuz, aguante, revisaNevera, cerrar, resumen, nuevoDia, porReponer, valido, azar };
+  return { nueva, total, capacidad, valorInventario, porCobrar, equipos, patrimonio, cambiaRep, esQuincena, vender, abonar, pedirAbono, precioCompra, comprar, puedeMejora, comprarMejora, planear, abrir, siguienteVisita, sinLuz, aguante, revisaNevera, cerrar, resumen, nuevoDia, porReponer, mover, completa, valido, azar };
 })();

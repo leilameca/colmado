@@ -124,13 +124,13 @@ function interior(o={}){const z=o.pz||pr;const w1='#93CDBB',w2='#79B5A5';let s='
  s+=g('Pared_fondo',poly([P(0,0),P(6,0),P(6,0,2.9),P(0,0,2.9)],w1)+poly([P(0,0),P(6,0),P(6,0,.9),P(0,0,.9)],'#3B7A5E')+poly([P(0,0,.9),P(6,0,.9),P(6,0,.96),P(0,0,.96)],C.ama)+box(-.15,-.15,2.9,6.15,.15,.08,'#E9DCC0')+fy(0,4.35,2.72,calado(6,2))+(o.inv?'':'')+fy(0,4.5,2.1,rc(0,0,76,40,4,C.crema,'stroke="#865638" stroke-width="3"')+T(38,17,11.5,'HOY NO FÍO',{a:'middle',w:900,f:'#B8432A'})+T(38,32,11.5,'mañana sí',{a:'middle',w:800,f:C.verde})));
  s+=g('Pared_izquierda',poly([P(0,0),P(0,5),P(0,5,2.9),P(0,0,2.9)],w2)+poly([P(0,0),P(0,5),P(0,5,.9),P(0,0,.9)],'#2F664E')+poly([P(0,0,.9),P(0,5,.9),P(0,5,.96),P(0,0,.96)],'#D9A93F')+box(-.15,-.15,2.9,.15,5.15,.08,'#E9DCC0')+fx(0,4.6,2.45,rc(-5,-5,120,100,3,'#E9DCC0')+rc(0,0,110,90,0,o.noche?'#2A3358':'#BFE4EA')+Array.from({length:9},(_,i)=>rc(0,i*10+1,110,6.5,1,'#F8F2E2')).join('')+rc(53,0,4,90,0,'#E9DCC0'))+fx(0,2.95,2.2,rc(0,0,40,50,2,'#fff')+rc(0,0,40,22,2,C.rojo)+el(20,11,7,7,C.ama)+[0,1,2,3].map(i=>[0,1,2].map(j=>rc(5+i*8,27+j*7,5,4,1,i==2&&j==1?C.rojo:'#C9BDA9')).join('')).join('')));
  s+=o.estante?o.estante():shelf(.95,.02,3.1,[['jabon','jabon','jabon','aceite','aceite','aceite','aceite'],['cafe','cafe','cafe','espaguetis','espaguetis','espaguetis','leche'],['papitas','papitas','papitas','papitas','salami','salami','salami'],['aceite','aceite','cafe','cafe','jabon','jabon','espaguetis']]);
- s+=o.n2?fridge2(.85):fridge1(1);
+ s+=o.nevera?o.nevera():o.n2?fridge2(.85):fridge1(1);
  s+=g('Refrescos',crate(.08,2.2,0,C.rojo)+crate(.08,2.2,.3,C.ama,o.sinref?'':'refresco'));
  if(o.est2)s+=o.estante2?o.estante2():'';s+=g('Almacen',sh(4.3,.15,1.6,1.25)+box(4.35,.15,0,1.55,1.1,.1,C.mad)+box(4.4,.2,.1,.65,.5,.5,'#C69660')+fy(.7,4.4,.6,rc(6,18,53,8,0,'#E8CFA2'))+box(4.45,.22,.6,.55,.42,.38,'#B98650')+z('platano',4.72,.45,.98,.5)+z('arroz',5.5,.5,.1,.62)+z('habichuelas',5.05,.98,.1,.58)+z('azucar',5.62,1.02,.1,.58),o.est2?'translate(-70 45)':'');
  if(o.inv)s+=inversor(.05,3.6);
  const h=P(4.35,.1,1.5);
  if(o.noche)s+=g('Bombillo',st(`M${P(2.8,2.2,3.3)} L${P(2.8,2.2,2.75)}`,'#4A3440',2)+el(P(2.8,2.2,2.7)[0],P(2.8,2.2,2.7)[1],7,8,o.noche?'#FFF0B0':'#FFF8DC')+(o.noche?el(P(2.8,2.2,2.7)[0],P(2.8,2.2,2.7)[1],60,60,'#FFE08A','opacity=".16"'):''));
- if(!o.vacio)s+=pj(o.av||'duena',2.75,2.1,{ex:'feliz',m:1});
+ if(!o.vacio)s+=o.dep?'<g id="dep"></g>':pj(o.av||'duena',2.75,2.1,{ex:'feliz',m:1});
  s+=counter(1,2.7,3.9)+register(3.95,2.78,1)+balanza(2.02,2.82,1)+libreta(2.85,2.85,1);
  s+=g('Mostrador_objetos',z('pan',1.35,3.05,1,.42)+z('huevo',4.72,3.02,1,.34));
  const cl=o.cli===undefined?'milagros':o.cli;if(!o.vacio&&cl)s+=pj(cl,2.9,4.05,{ex:o.ex||(cl==='milagros'?'feliz':'normal'),pose:o.pose||(o.fila?'idle':'paga')});

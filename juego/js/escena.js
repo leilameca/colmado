@@ -20,39 +20,114 @@ const Escena = (() => {
     LETRERO = (s.nombre || 'Mi Colmadito').toUpperCase().replace(/[<>&"]/g, '');
   }
 
-  const cuantos = (s, id, n) => s.inv[id].q ? Math.max(1, Math.min(n, Math.round(s.inv[id].q / PRODUCTOS[id].cap * n * 1.6))) : 0;
-  function estante(s, x, w, filas, nm, minimo = 0) {
-    const d = .45, gp = .6, alto = filas.length * gp;
-    let r = box(x, .02, 0, w, .05, alto + .1, dk(C.mad, .18));
-    filas.forEach((f, i) => {
-      const z = i * gp, n = f.reduce((a, c) => a + c[1], 0); let c = 0;
-      r += box(x, .07, z, w, d, .07, C.mad);
-      for (const [id, hueco] of f) {
-        const v = minimo && s.inv[id].q <= PRODUCTOS[id].cap * minimo ? 0 : cuantos(s, id, hueco), x0 = x + c / n * w, x1 = x + (c + hueco) / n * w; let t = '';
-        for (let j = 0; j < v; j++) t += pr(id, x + (c + j + .5) * w / n, .34, z + .07, .38);
-        t += poly([P(x0, .5, z), P(x1, .5, z), P(x1, .3, z + .55), P(x0, .3, z + .55)], '#fff', 'opacity="0"');
-        r += `<g data-p="${id}" class="toca">${t}</g>`; c += hueco;
+  /* ---------- mercancía a la vista ---------- */
+  const K = { huevo: .26, pan: .3, jabon: .34, platano: .32 }, k0 = id => K[id] || .38;
+  const visibles = (q, lleno, n) => q ? Math.min(n, Math.max(1, Math.ceil(q / lleno * n))) : 0;
+  const toca = (id, s) => `<g data-p="${id}" class="toca">${s}</g>`;
+  function armazon(x, w, filas) { // tabla del fondo; las repisas van con su mercancía
+    const h = filas * .6;
+    return [box(x, .02, 0, w, .05, h + .1, dk(C.mad, .18)), box(x + w - .05, .02, 0, .07, .5, h + .12, C.mad) + box(x - .02, .47, 0, .06, .05, h + .12, lt(C.mad, .12))];
+  }
+  const hueco = (x0, x1, z) => poly([P(x0, .5, z), P(x1, .5, z), P(x1, .3, z + .55), P(x0, .3, z + .55)], '#fff', 'opacity="0"');
+  function estante(s) {
+    const x = .95, w = 3.1, [fondo, lados] = armazon(x, w, 3); let r = fondo;
+    for (let i = 0; i < 3; i++) {
+      const z = i * .6; r += box(x, .07, z, w, .45, .07, C.mad);
+      for (const j of [0, 1]) {
+        const id = s.lugar[i * 2 + j], n = j ? 3 : 4, a = j ? 4 : 0, v = visibles(s.inv[id].q, PRODUCTOS[id].ini, n * 2); let t = '';
+        for (let u = v - 1; u >= 0; u--) t += pr(id, x + (a + u % n + .5) * w / 7, u >= n ? .2 : .38, z + .07, k0(id)); // primero los de atrás
+        r += toca(id, t + hueco(x + a * w / 7, x + (a + n) * w / 7, z));
       }
-    });
-    r += box(x + w - .05, .02, 0, .07, d + .05, alto + .12, C.mad) + box(x - .02, .02 + d, 0, .06, .05, alto + .12, lt(C.mad, .12));
-    return g(nm, r);
+    }
+    return g('Estante', r + lados);
+  }
+  // El estante nuevo muestra lo que no cabe en su sitio: un lote de más llena una repisa.
+  function deMas(s) {
+    const l = s.lugar.slice(0, 12).map(id => [id, Math.min(6, Math.ceil(Math.max(0, s.inv[id].q - PRODUCTOS[id].ini) / PRODUCTOS[id].lote * 6))]).filter(e => e[1]);
+    while (l.reduce((a, e) => a + e[1], 0) > 18) l.reduce((a, e) => e[1] > a[1] ? e : a)[1]--;
+    return l.flatMap(([id, n]) => Array(n).fill(id));
+  }
+  function estante2(s) {
+    const x = 4.12, w = 1.35, [fondo, lados] = armazon(x, w, 3), l = deMas(s); let r = fondo;
+    for (let i = 0; i < 3; i++) {
+      const z = (2 - i) * .6; let t = '';
+      for (let u = 5; u >= 0; u--) { const id = l[i * 6 + u]; if (id) t += toca(id, pr(id, x + (u % 3 + .5) * w / 3, u >= 3 ? .2 : .38, z + .07, k0(id))); }
+      r = r + box(x, .07, z, w, .45, .07, C.mad) + t;
+    }
+    return g('Estante_nuevo', r + lados);
+  }
+  function nevera(s) {
+    const n2 = s.mejoras.nevera, y = n2 ? .85 : 1, w = n2 ? .8 : .75, d = n2 ? 1.3 : .9, h = n2 ? 2.2 : 1.95, zt = h + .06, L = d * 100, col = n2 ? C.azul : '#D6E0DA', n = n2 ? 6 : 4;
+    const alto = (zt - .5) * 100, t0 = n2 ? 34 : 7; let f = rc(4, t0 - 4, L - 8, alto - t0 + 4, 4, '#7FA9B5') + rc(7, t0 - 1, L - 14, alto - t0 - 2, 3, '#E6F5F8') + rc(7, t0 - 1, L - 14, 5, 2, '#fff');
+    if (n2) f += rc(4, 4, L - 8, 23, 4, C.ama) + T(L / 2, 21, 16, 'BIEN FRÍA', { a: 'middle', w: 900, f: C.verde });
+    f += [0, 1, 2].map(i => rc(10, alto + 10 + i * 9, L - 20, 4, 2, dk(col, .3))).join('');
+    for (let i = 0; i < 3; i++) {
+      const id = s.lugar[12 + i], yy = (zt - .58 - (2 - i) * .44) * 100, m = id === 'leche' ? n - 1 : n, v = visibles(s.inv[id].q, PRODUCTOS[id].ini * (n2 ? 1.6 : 1), m), a = (L - 18) / m; let t = '';
+      for (let u = 0; u < v; u++) t += at(9 + (u + .5) * a, yy, id === 'leche' ? .37 : .42, PR[id]());
+      f += rc(7, yy, L - 14, 3.5, 0, '#8FB9C6') + toca(id, t + rc(7, yy - 41, L - 14, 44, 0, '#fff', 'opacity="0"'));
+    }
+    const vidrio = (x0, x1) => rc(x0, t0 - 3, x1 - x0, alto - t0 + 2, 3, '#DFF4F7', 'fill-opacity=".16" stroke="#F4FAFA" stroke-width="3.5"') + pa(`M${x0 + 6} ${t0 + 4} H${x0 + 20} L${x0 + 6} ${t0 + 46}Z`, '#fff', 'opacity=".5"');
+    const medio = n2 ? L / 2 : 5, hoja = n2 ? .6 : .82, tira = x => rc(x, alto * .42, 4, 34, 2, n2 ? C.crema : '#7D8B88');
+    return g('Nevera', sh(0, y, w + .25, d + .05) + box(0, y, .06, w, d, h, col) + fx(w, y + d, zt, f +
+      '<g pointer-events="none">' + (n2 ? vidrio(5, medio) + tira(medio - 8) : '') + g('puerta_cerrada', vidrio(medio, L - 5) + tira(medio + 5)) + '</g>') +
+      `<g id="puerta_abierta" pointer-events="none" style="display:none">${fy(y + .02, w, zt, rc(0, t0 - 4, hoja * 100, alto - t0 + 4, 3, '#CFE9EF', `fill-opacity=".72" stroke="${n2 ? '#377490' : '#AEBDB8'}" stroke-width="4"`) + rc(hoja * 100 - 10, alto * .42, 4, 34, 2, '#7D8B88') + pa(`M10 ${t0 + 6} H34 L10 ${t0 + 70}Z`, '#fff', 'opacity=".55"'))}</g>`);
+  }
+  const SOLOS = { huevo: 1, pan: 1, platano: 1, arroz: 1, habichuelas: 1, azucar: 1 };
+  function suelto(s, id, x, y, z, mostrador) { // piso, caja de cartón o mostrador
+    const q = s.inv[id].q, p = P(x, y, z); let t = '';
+    if (q && SOLOS[id]) t = pr(id, x, y, z, PRODUCTOS[id].granel ? (mostrador ? .36 : .6) : id === 'huevo' ? (mostrador ? .34 : .42) : .46);
+    else if (mostrador) for (let u = visibles(q, PRODUCTOS[id].ini, 2) - 1; u >= 0; u--) t += pr(id, x + u * .24 - .12, y, z, .36);
+    else for (let u = visibles(q, PRODUCTOS[id].ini, 4) - 1; u >= 0; u--) t = pr(id, x + (u % 2 ? .13 : -.13), y + (u > 1 ? -.13 : .1), z, .38) + t;
+    return toca(id, t + el(f1(p[0]), f1(p[1] - 16), 27, 24, '#fff', 'opacity="0"'));
   }
 
   // Redibuja el local solo cuando cambia algo que se ve.
   function local(s, noche) {
-    const f = JSON.stringify([Object.keys(PRODUCTOS).map(id => cuantos(s, id, 4)), s.mejoras, noche, s.avatar, s.piel, s.camisa]);
+    const f = JSON.stringify([Object.values(s.inv).map(i => i.q), s.lugar, s.mejoras, noche, s.avatar, s.piel, s.camisa]);
     if (f === firma && modo === 'local') return;
-    firma = f; modo = 'local'; avatar(s);
-    const pz = (id, x, y, z, k) => {
-      const p = P(x, y, z);
-      return `<g data-p="${id}" class="toca">${s.inv[id].q ? at(p[0], p[1], k, PR[id]()) : ''}<ellipse cx="${f1(p[0])}" cy="${f1(p[1] - 16)}" rx="27" ry="24" fill="#fff" opacity="0"/></g>`;
-    };
+    firma = f; modo = 'local'; avatar(s); est = s;
+    const pz = (base, x, y, z) => { const i = LUGARES.indexOf(base); return suelto(s, s.lugar[i], x, y, z, i >= 10); };
     $('fondo').innerHTML = vecindario() + interior({
-      cli: null, fila: [], av: 'yo', noche, n2: s.mejoras.nevera, inv: s.mejoras.inversor, est2: s.mejoras.estante, sinref: !s.inv.refresco.q, pz,
-      estante: () => estante(s, .95, 3.1, [[['jabon', 4], ['aceite', 3]], [['cafe', 4], ['espaguetis', 3]], [['papitas', 4], ['salami', 3]]], 'Estante'),
-      estante2: () => estante(s, 4.12, 1.35, [[['aceite', 3]], [['cafe', 3]], [['papitas', 3]]], 'Estante_nuevo', .5)
+      cli: null, fila: [], dep: 1, noche, n2: s.mejoras.nevera, inv: s.mejoras.inversor, est2: s.mejoras.estante, sinref: 1, pz,
+      nevera: () => nevera(s), estante: () => estante(s), estante2: () => estante2(s)
     }) + mata(7, 5.8, 1.2) + poste(-1.6, 6.6, 4.4);
-    refrescaDefs();
+    dep.f = ''; pintaDep(); refrescaDefs();
+  }
+
+  /* ---------- quien atiende: va, coge y vuelve ---------- */
+  const CASA = [2.75, 2.1], dep = { x: 2.75, y: 2.1, tareas: [], lleva: [], espera: 0, reloj: 0, dir: -1, f: '' };
+  let est = null;
+  function sitio(id) { // dónde se para para alcanzar cada lugar
+    const i = est.lugar.indexOf(id), n = est.mejoras.estante;
+    if (i < 6) return [i % 2 ? 3.4 : 1.95, .95];
+    if (i < 10) return n ? [4.15, [1.45, 1.6, 2, 2.1][i - 6]] : [[4.5, 5.3, 4.95, 5.5][i - 6], 1.6];
+    if (i < 12) return i === 10 ? [1.5, 2.3] : [4.15, 2.3];
+    return [1.3, 1.75];
+  }
+  function puerta(abierta) { const a = $('puerta_abierta'), c = $('puerta_cerrada'); if (a) { a.style.display = abierta ? '' : 'none'; c.style.display = abierta ? 'none' : ''; } }
+  function pintaDep() {
+    const e = $('dep'); if (!e) return;
+    const anda = dep.anda && Math.floor(dep.reloj * 7) % 2, f = [anda, dep.dir, dep.lleva.map(t => t.id), dep.espera > 0].join();
+    if (dep.f !== f) {
+      dep.f = f;
+      const carga = dep.lleva.slice(-3).map((t, i) => at(2 + i * 9, -38 - i * 5, .3, PR[t.id]())).join('');
+      const s = ch(PJ.yo, { ex: 'feliz', pose: dep.espera > 0 ? 'saluda' : anda ? 'anda' : carga ? 'cruza' : 'idle', lleva: carga });
+      e.innerHTML = dep.dir < 0 ? `<g transform="scale(-1 1)">${s}</g>` : s; refrescaDefs();
+    }
+    const p = P(dep.x, dep.y); e.setAttribute('transform', `translate(${f1(p[0])} ${f1(p[1] - (anda ? 2 : 0))}) scale(.86)`);
+    puerta(dep.espera > 0 && !!PRODUCTOS[dep.tareas[0].id].frio);
+  }
+  const busca = (id, alTraer) => { dep.tareas.push({ id, alTraer }); };
+  function suelta(yaEnCasa) { dep.tareas = []; dep.lleva = []; dep.espera = 0; if (yaEnCasa) { [dep.x, dep.y] = CASA; dep.dir = -1; dep.anda = false; } pintaDep(); }
+  function trabaja(dt, calma) {
+    if (calma && dep.tareas.length) { const l = dep.tareas; suelta(true); for (const t of l) t.alTraer(); return; } // sin movimiento: al momento
+    if (dep.espera > 0) { dep.espera -= dt; if (dep.espera <= 0) { dep.espera = 0; dep.lleva.push(dep.tareas.shift()); } return pintaDep(); }
+    const [tx, ty] = dep.tareas.length ? sitio(dep.tareas[0].id) : CASA, dx = tx - dep.x, dy = ty - dep.y, d = Math.hypot(dx, dy), v = 3.4 * dt;
+    if (d > v) { dep.x += dx / d * v; dep.y += dy / d * v; dep.anda = true; dep.reloj += dt; dep.dir = dx - dy < 0 ? -1 : 1; return pintaDep(); }
+    if (!d && !dep.anda && !dep.tareas.length && !dep.lleva.length) return;
+    dep.x = tx; dep.y = ty; dep.anda = false;
+    if (dep.tareas.length) { dep.espera = .35; dep.dir = PRODUCTOS[dep.tareas[0].id].frio ? -1 : 1; } else { const l = dep.lleva; dep.lleva = []; dep.dir = -1; for (const t of l) t.alTraer(); }
+    pintaDep();
   }
   const vecindario = () => casa(-4.4, -.6, 2.9, 2.5, 2.4, '#E9A06B', '#B9C2C0') + casa(-4.4, 2.6, 2.9, 2.2, 2.3, '#7FA9C9', '#C97B5C') + casa(1, -4.6, 2.8, 3, 2.4, '#D98A9A', '#B9C2C0') + casa(4.4, -4.2, 3, 2.8, 2.6, '#E8C766', '#C97B5C') + casa(7.6, -1.2, 2.8, 2.8, 2.3, '#8FBF92', '#B9C2C0') + casa(7.6, 2.2, 2.6, 2.4, 2.4, '#C9A2CF', '#C97B5C');
   function calle(s) {
@@ -115,5 +190,5 @@ const Escena = (() => {
     $('noche').style.opacity = sinLuz ? .58 : t * .34;
     $('mundo').classList.toggle('oscuro', sinLuz || t > .5);
   }
-  return { producto, retrato, figura, icono, logotipo, pieza, local, calle, encuadra, acerca, controles, mueve, quita, luz, lateral, refrescaDefs };
+  return { busca, suelta, trabaja, producto, retrato, figura, icono, logotipo, pieza, local, calle, encuadra, acerca, controles, mueve, quita, luz, lateral, refrescaDefs };
 })();

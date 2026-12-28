@@ -19,6 +19,8 @@ Documento base: `Mi_Colmadito_RD_GDD.md` (en Descargas de la PC de Leilany; no e
 - HTML, CSS y JS sin dependencias ni compilación (el GDD sugería Phaser, TypeScript y Vite).
 - `js/datos.js` balance y textos de clientes; `js/reglas.js` economía, sin pantalla; `js/guardado.js`;
   `js/arte.js` dibujos; `js/escena.js` local y clientes; `js/juego.js` interfaz y reloj.
+- `s.lugar` guarda qué producto ocupa cada sitio (orden de `LUGARES`). Todo campo nuevo del guardado se rellena en
+  `Reglas.completa`: ya hay partidas de jugadores publicadas y no se pueden perder.
 - Toda venta pasa por `Reglas.vender` con su número `tx`; no tocar caja ni inventario fuera de `reglas.js`.
 - Probar reglas: abrir `juego/pruebas/pruebas.html`. Jugar partidas reales: `node servidor-local.js` y
   `node juego/pruebas/jugar.js 1440x900 2 CARPETA` (celular: `390x844 ... movil`).

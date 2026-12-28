@@ -25,6 +25,11 @@ prueba('Con inversor no se daña nada', () => { const s = nueva(); s.fase = 'abi
 prueba('El día se cierra una sola vez', () => { const s = nueva(); R.abrir(s); R.cerrar(s); const c = s.caja; igual(R.cerrar(s).ok, false); igual(s.caja, c); });
 prueba('Un guardado alterado se rechaza', () => { const s = nueva(); igual(R.valido(JSON.parse(JSON.stringify(s))), true); s.caja += 1; igual(R.valido(s), false); igual(R.valido(null), false); igual(R.valido({}), false); });
 
+prueba('Mover cambia dos productos y no toca las cuentas', () => { const s = nueva(), inv = JSON.stringify(s.inv); igual(R.mover(s, 'jabon', 'arroz').ok, true); igual([s.lugar[0], s.lugar[7]], ['arroz', 'jabon']); igual(JSON.stringify(s.inv), inv); igual(R.valido(s), true); });
+prueba('Lo frío no sale de la nevera', () => { const s = nueva(); igual(R.mover(s, 'agua', 'arroz').ok, false); igual(R.mover(s, 'agua', 'leche').ok, true); igual(R.valido(s), true); });
+prueba('Una partida anterior se abre sin perder nada', () => { const s = nueva(); s.caja = 5000; const antes = JSON.parse(JSON.stringify(s)); delete antes.lugar; igual(R.valido(antes), false); const d = R.completa(antes); igual(R.valido(d), true); igual(d.inv, s.inv); });
+prueba('Lugares repetidos se rechazan', () => { const s = nueva(); s.lugar[0] = 'aceite'; igual(R.valido(s), false); });
+
 // Simulación: muchas partidas con decisiones al azar; las cuentas deben cuadrar siempre.
 const medias = {};
 prueba('200 partidas de 15 días: todo cuadra y nadie queda bloqueado', () => {

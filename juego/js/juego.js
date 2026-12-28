@@ -4,7 +4,7 @@
   const din = n => (n < 0 ? '− ' : '') + 'RD$' + Math.abs(n).toLocaleString('en-US');
   const limpio = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const COLA = [4.05, 5.35, 6.55];
-  let s = null, vista = 'menu', gente = [], sig = 0, act = null, aj = Guardado.ajustes(), luzFuera = false, previa = null, borrador = null, elegida = 'estante', historia = null, guardadoHace = 0, guardaMal = false;
+  let s = null, vista = 'menu', gente = [], sig = 0, act = null, aj = Guardado.ajustes(), luzFuera = false, previa = null, borrador = null, elegida = 'estante', historia = null, marca = null, guardadoHace = 0, guardaMal = false;
 
   /* ---------- piezas de pantalla ---------- */
   const bot = (t, a, c = '', off = false) => `<button class="bot ${c}" data-a="${a}" ${off ? 'disabled' : ''}>${t}</button>`;
@@ -56,14 +56,24 @@
     pinta();
   }
   function toma(id) {
+    if (vista === 'ordenar') return A.mueve(id);
     if (!act || vista || act.etapa !== 'busca') return;
     const it = act.items.find(i => i.id === id), p = PRODUCTOS[id];
     if (!it) { molesta(.04); Sonido.toca('error'); return aviso(`${p.n}: eso no lo pidió.`); }
     if (libre(it)) return aviso(`${p.n} ya está listo.`);
+    if (it.b) return;
     if (s.inv[id].q < it.q) { Sonido.toca('error'); return aviso(`No alcanza: ${p.n}.`, 'mal'); }
-    if (p.granel) { act.pesa = { id, lb: 0 }; Sonido.toca('toque'); return pinta(); }
-    it.h++; Sonido.toca('pone'); avanza();
+    Sonido.toca('toque');
+    if (!p.granel && it.q === 1) return manda(it);
+    if (act.pesa && act.pesa.id === id) act.pesa.lb++; else act.pesa = { id, lb: p.granel ? 0 : 1 }; // tocarlo otra vez suma uno
+    pinta(); const c = $('cant'); if (c && matchMedia('(pointer: fine)').matches) { c.focus({ preventScroll: true }); c.select(); }
   }
+  function manda(it) { // quien atiende lo busca; queda listo cuando vuelve
+    const a = act; it.b = 1; a.pesa = null;
+    E.busca(it.id, () => { if (act !== a || !a.items.includes(it)) return; it.b = 0; it.h = it.q; Sonido.toca('pone'); avanza(); });
+    pinta();
+  }
+  const dibujo = () => { const { id, lb } = act.pesa; return PRODUCTOS[id].granel ? E.pieza(balanza(-.2, -.2, 0) + (lb ? pr(id, 0, 0, .5, .3 + Math.min(lb, 5) * .08) : ''), '-55 -100 110 125') : E.pieza(Array.from({ length: Math.min(9, Math.ceil(lb)) }, (_, i) => at((i % 3) * 46 - 46, Math.floor(i / 3) * 40 - 30, .42, PR[id]())).join(''), '-80 -85 160 150'); };
   function cobra(efectivo) {
     const antes = { ...s.logros }, k = act.k;
     const r = R.vender(s, { tx: s.tx + 1, cli: k, items: act.items.map(({ id, q }) => ({ id, q })), efectivo });
@@ -75,7 +85,7 @@
     aviso(CLIENTES[k].gracias); logro(antes); despide('atendido', 'feliz');
   }
   function despide(resultado, ex) {
-    const c = act.c; act = null; c.ex = ex; c.sale = true; c.pose = 'idle'; c.tx = 3.55; c.ty = 5.2;
+    const c = act.c; act = null; E.suelta(); c.ex = ex; c.sale = true; c.pose = 'idle'; c.tx = 3.55; c.ty = 5.2;
     R.siguienteVisita(s, resultado); guarda(); pinta();
   }
 
@@ -94,6 +104,7 @@
     for (const c of gente) if (c.sale && !c.anda && c.y > 5 && c.ty < 9) c.ty = 9.4;
     E.mueve(gente, dt, aj.calma);
     gente = gente.filter(c => { if (c.sale && c.y > 9.3) { E.quita(c); return false; } return true; });
+    E.trabaja(dt, aj.calma);
     const uno = gente.find(c => !c.sale);
     if (uno && !act && !uno.anda && uno.y === COLA[0]) llegaAlMostrador(uno);
 
@@ -156,9 +167,9 @@
       const a = act, c = CLIENTES[a.k], t = R.total(a.items);
       const cab = (ex, d) => quien(a.k, ex, d) + `<div class="pac"><span id="paci">${ico('cara')}</span><div class="barra"><i id="pac"></i></div><span id="pact">Con calma</span></div>`;
       if (a.pesa) {
-        const it = a.items.find(i => i.id === a.pesa.id), p = PRODUCTOS[it.id];
-        return tit(`Pesa: ${p.n.toLowerCase()}`, 'pesaNo') + `<div class="pesa">${E.pieza(balanza(-.2, -.2, 0) + (a.pesa.lb ? pr(it.id, 0, 0, .5, .3 + a.pesa.lb * .08) : ''), '-55 -100 110 125')}<div><strong>${a.pesa.lb.toFixed(1)} lb</strong>Pidió ${it.q} lb</div></div>` +
-          bots(bot('− ½', 'libra:-0.5', '', !a.pesa.lb), bot('+ ½', 'libra:0.5'), bot('+ 1', 'libra:1')) + bots(bot('Poner en el pedido', 'pesaSi', 'p'));
+        const it = a.items.find(i => i.id === a.pesa.id), p = PRODUCTOS[it.id], u = p.granel ? 'lb' : 'unid.';
+        return tit((p.granel ? 'Pesa: ' : 'Cuenta: ') + p.n.toLowerCase(), 'pesaNo') + `<div class="pesa"><div id="dibujo">${dibujo()}</div><div><label class="cant"><input type="text" id="cant" inputmode="decimal" autocomplete="off" maxlength="4" value="${a.pesa.lb}" aria-label="Cantidad de ${p.n.toLowerCase()}"> ${u}</label>Pidió <b>${it.q}</b></div></div>` +
+          (p.granel ? bots(bot('− ½', 'libra:-0.5'), bot('+ ½', 'libra:0.5'), bot('+ 1', 'libra:1')) : bots(bot('− 1', 'libra:-1'), bot('+ 1', 'libra:1'), bot('+ 5', 'libra:5'))) + bots(bot('Buscar', 'pesaSi', 'p'));
       }
       const lista = a.items.map(i => {
         const p = PRODUCTOS[i.id], hay = s.inv[i.id].q;
@@ -166,7 +177,7 @@
           const otro = p.alt.find(x => s.inv[x].q >= i.q && !a.items.some(y => y.id === x));
           return `<div class="fila falta">${E.producto(i.id)}<span>${p.n} <em>${hay ? `Pide ${i.q}, quedan ${hay}` : 'Agotado'}</em></span>${hay ? bot('Dar ' + hay, 'dar:' + i.id, 's') : ''}${otro ? bot('Ofrecer ' + PRODUCTOS[otro].n.toLowerCase(), `ofrecer:${i.id},${otro}`, 's') : ''}${bot('Quitar', 'quitar:' + i.id)}</div>`;
         }
-        return `<div class="fila ${libre(i) ? 'ok' : ''}">${E.producto(i.id)}<span>${p.n} <em>${cant(i.id, i.q)}</em></span><b>${a.etapa === 'busca' ? (libre(i) ? 'Listo' : i.h ? `${i.h} de ${i.q}` : 'Falta') : din(p.venta * i.q)}</b></div>`;
+        return `<div class="fila ${libre(i) ? 'ok' : ''}">${E.producto(i.id)}<span>${p.n} <em>${cant(i.id, i.q)}</em></span><b>${a.etapa === 'busca' ? (libre(i) ? 'Listo' : i.b ? 'Voy…' : 'Falta') : din(p.venta * i.q)}</b></div>`;
       }).join('');
       const pedido = `<div class="pedido">${lista}</div>`;
       if (a.etapa === 'abono') return cab('feliz', a.k === 'maritza' ? '«Hoy vine a saldar lo mío».' : '«Llegó la quincena, mira lo tuyo».') + kv([['Te debe', din(deuda(a.k))], ['Abona hoy', din(Math.min(a.v.abono, deuda(a.k))), 'fin']]) + bots(bot('Recibir abono', 'abono', 'p'));
@@ -184,7 +195,9 @@
       if (a.etapa === 'parte') return tit('Paga una parte', 'etapa:fiado') + `<p class="nota">${c.n} puede pagar hasta ${din(puede)} ahora.</p><input type="range" id="parte" min="5" max="${puede}" step="5" value="${a.parte}" aria-label="Cuánto paga ahora">` + kv([['Entra a la caja', din(a.parte)], ['Va a la libreta', din(t - a.parte)], ['Nuevo saldo', din(f.saldo + t - a.parte), 'al']]) + bots(bot('Confirmar', 'confirmaParte', 'p'));
       return '';
     },
-    inventario: () => tit('Inventario', 'cierra') + `<div class="rej">${Object.keys(PRODUCTOS).map(id => { const q = s.inv[id].q, b = R.porReponer(s).includes(id); return `<div class="prod ${b ? 'bajo' : ''}">${E.producto(id)}<span><b>${PRODUCTOS[id].n}</b><small>${q ? (b ? 'Quedan ' : '') + q + ' de ' + R.capacidad(s, id) : 'Agotado'}</small></span></div>`; }).join('')}</div>` + kv([['Valor al costo', din(R.valorInventario(s))]]) + bots(bot('Reponer con Víctor', 'abre:suplidores', 'p')),
+    inventario: () => tit('Inventario', 'cierra') + `<div class="rej">${Object.keys(PRODUCTOS).map(id => { const q = s.inv[id].q, b = R.porReponer(s).includes(id); return `<div class="prod ${b ? 'bajo' : ''}">${E.producto(id)}<span><b>${PRODUCTOS[id].n}</b><small>${q ? (b ? 'Quedan ' : '') + q + ' de ' + R.capacidad(s, id) : 'Agotado'}</small></span></div>`; }).join('')}</div>` + kv([['Valor al costo', din(R.valorInventario(s))]]) + bots(bot('Reponer con Víctor', 'abre:suplidores', 'p'), bot('Ordenar el local', 'abre:ordenar')),
+    ordenar: () => tit('Ordenar el local', 'cierra') + av('inv', marca ? `${PRODUCTOS[marca].n}: ahora toca con cuál lo cambias.` : 'Toca un producto, aquí o en el local, y luego otro para cambiarlos de lugar.', 'in') +
+      ZONAS.map(([n, a, b]) => `<h3>${n}</h3><div class="rej">${s.lugar.slice(a, b).map(id => `<button class="prod ${marca === id ? 'on' : ''}" data-a="mueve:${id}" aria-pressed="${marca === id}" ${marca && !!PRODUCTOS[marca].frio !== !!PRODUCTOS[id].frio ? 'disabled' : ''}>${E.producto(id)}<span><b>${PRODUCTOS[id].n}</b></span></button>`).join('')}</div>`).join('') + bots(bot('Listo', 'cierra', 'p')),
     suplidores() {
       const ids = Object.keys(PRODUCTOS).sort((a, b) => s.inv[a].q / PRODUCTOS[a].ini - s.inv[b].q / PRODUCTOS[b].ini);
       const of = s.plan.oferta;
@@ -234,22 +247,22 @@
     const p = $('panel'), foco = document.activeElement, da = p.contains(foco) || $('nav').contains(foco) ? foco.dataset.a || foco.id : null, antes = p.dataset.v, v = vista || 'atender';
     const jugando = !!s, y = p.scrollTop;
     $('hud').hidden = $('nav').hidden = $('zoom').hidden = !jugando;
-    p.className = INICIO.includes(v) || !s ? 'inicio' : v === 'atender' || v === 'manana' ? (act && !vista && act.etapa === 'paga' ? 'cobro' : '') : 'amplio';
+    p.className = INICIO.includes(v) || !s ? 'inicio' : v === 'atender' || v === 'manana' || v === 'ordenar' ? (act && !vista && act.etapa === 'paga' ? 'cobro' : '') : 'amplio';
     p.innerHTML = paneles[v](); p.dataset.v = v; p.scrollTop = antes === v ? y : 0;
     if (jugando) {
       $('hud').innerHTML = `<div><small>Día ${s.dia} · ${diaSemana(s.dia)}</small><b id="hora">${hora(s.minuto)}</b></div><div class="caja"><small>Caja</small><b>${din(s.caja)}</b></div><div><small>Reputación</small><b>${fama(s.rep)} · ${s.rep}</b></div><div class="nivel"><small>Nivel ${s.nivel}</small><b>${s.nivel === 1 ? 'El ventorrillo' : 'Mi colmadito'}</b></div><button class="redondo" data-a="abre:pausa" aria-label="Pausa">${ico('pausa', 3)}</button>`;
       const baja = R.porReponer(s).length;
       $('nav').innerHTML = NAV.map(([a, i, t]) => `<button data-a="abre:${a}" class="${vista === a ? 'on' : ''}" ${vista === a ? 'aria-current="page"' : ''}>${ico(i)}<span>${t}</span>${a === 'inventario' && baja ? `<i aria-label="${baja} por reponer">${baja}</i>` : ''}</button>`).join('');
       escenario();
-      for (const e of document.querySelectorAll('#fondo [data-p]')) e.classList.toggle('busca', !vista && !!act && act.etapa === 'busca' && !act.pesa && s.dia === 1 && s.plan.hechas < 3 && act.items.some(i => i.id === e.dataset.p && !libre(i)));
+      for (const e of document.querySelectorAll('#fondo [data-p]')) e.classList.toggle('busca', !vista && !!act && act.etapa === 'busca' && !act.pesa && s.dia === 1 && s.plan.hechas < 3 && act.items.some(i => i.id === e.dataset.p && !libre(i) && !i.b) || vista === 'ordenar' && e.dataset.p === marca);
     }
     if (act && !vista) muestraPaciencia();
-    if (da) { const n = [...document.querySelectorAll('[data-a],#parte,#nombre')].find(e => (e.dataset.a || e.id) === da && !e.disabled); (n || p).focus({ preventScroll: true }); }
+    if (da) { const n = [...document.querySelectorAll('[data-a],#parte,#nombre,#cant')].find(e => (e.dataset.a || e.id) === da && !e.disabled); (n || p).focus({ preventScroll: true }); }
     E.refrescaDefs();
   }
-  function abre(v) { vista = v; if (v !== 'fiados') historia = null; pinta(); }
-  function cierra() { vista = !s ? 'menu' : s.fase === 'preparar' ? 'manana' : s.fase === 'cerrado' ? 'cierre' : null; historia = null; pinta(); }
-  function entra(nuevo) { for (const c of gente) E.quita(c); s = nuevo; gente = []; act = null; sig = s.plan.hechas; luzFuera = R.sinLuz(s); cierra(); E.encuadra(); }
+  function abre(v) { vista = v; marca = null; if (v !== 'fiados') historia = null; pinta(); }
+  function cierra() { vista = !s ? 'menu' : s.fase === 'preparar' ? 'manana' : s.fase === 'cerrado' ? 'cierre' : null; historia = marca = null; pinta(); }
+  function entra(nuevo) { E.suelta(true); for (const c of gente) E.quita(c); s = nuevo; gente = []; act = null; sig = s.plan.hechas; luzFuera = R.sinLuz(s); cierra(); E.encuadra(); }
   function alMenu() { for (const c of gente) E.quita(c); gente = []; act = null; s = null; previa = Guardado.cargar(); vista = 'menu'; E.calle(previa.s || { avatar: 'duena' }); E.luz(480, false); pinta(); E.encuadra(); }
 
   const A = {
@@ -263,8 +276,17 @@
     siguiente() { if (s.dia === 1) s.tuto.mejora = s.tuto.repone = 1; R.nuevoDia(s); sig = 0; guarda(); cierra(); },
     guardar() { guarda(); if (!guardaMal) aviso('Partida guardada.', 'bien'); }, salir() { guarda(); alMenu(); },
     toma, lista() { act.lista = act.lista ? '' : 'todo'; pinta(); },
-    libra(n) { act.pesa.lb = Math.max(0, Math.min(5, act.pesa.lb + +n)); Sonido.toca('pone'); pinta(); }, pesaNo() { act.pesa = null; pinta(); },
-    pesaSi() { const it = act.items.find(i => i.id === act.pesa.id); if (act.pesa.lb !== it.q) { molesta(.03); Sonido.toca('error'); return aviso(`Pidió ${it.q} lb y tienes ${act.pesa.lb}.`, 'mal'); } it.h = it.q; act.pesa = null; Sonido.toca('pone'); avanza(); },
+    libra(n) { act.pesa.lb = Math.max(0, Math.min(99, act.pesa.lb + +n)); Sonido.toca('pone'); pinta(); }, pesaNo() { act.pesa = null; pinta(); },
+    pesaSi() {
+      const it = act.items.find(i => i.id === act.pesa.id), u = PRODUCTOS[it.id].granel ? ' lb' : '';
+      if (act.pesa.lb !== it.q) { molesta(.03); Sonido.toca('error'); return aviso(`Pidió ${it.q}${u} y pusiste ${act.pesa.lb}${u}.`, 'mal'); }
+      Sonido.toca('toque'); manda(it);
+    },
+    mueve(id) {
+      if (!marca || marca === id) { marca = marca ? null : id; Sonido.toca('toque'); return pinta(); }
+      const r = R.mover(s, marca, id); if (!r.ok) { Sonido.toca('error'); return aviso(r.msg, 'mal'); }
+      marca = null; Sonido.toca('pone'); guarda(); pinta();
+    },
     quitar(id) { act.items = act.items.filter(i => i.id !== id); act.corto = 1; avanza(); },
     dar(id) { const i = act.items.find(x => x.id === id); i.q = s.inv[id].q; i.h = Math.min(i.h, i.q); avanza(); },
     ofrecer(id, otro) { const i = act.items.find(x => x.id === id); if (R.azar(s) < .8) { i.id = otro; i.h = 0; aviso(`Aceptó ${PRODUCTOS[otro].n.toLowerCase()}.`, 'bien'); } else { act.items = act.items.filter(x => x !== i); aviso(`No quiso ${PRODUCTOS[otro].n.toLowerCase()}.`); } avanza(); },
@@ -285,11 +307,14 @@
   document.addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (!b || b.disabled) return; const [a, r = ''] = b.dataset.a.split(':'); if (!['cobrar', 'moneda', 'comprar', 'mejorar', 'libra', 'toma', 'fiar', 'confirmaParte'].includes(a)) Sonido.toca('toque'); A[a](...(r ? r.split(',') : [])); });
   addEventListener('keydown', e => { // mantener la tecla no repite acciones
     if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target.tagName === 'BUTTON') e.preventDefault();
+    if (e.key === 'Enter' && e.target.id === 'cant' && !e.repeat) return A.pesaSi();
+    if (e.key === 'Escape' && s && act && !vista && act.pesa) return A.pesaNo();
     if (e.key === 'Escape' && s) vista && !['manana', 'cierre'].includes(vista) ? cierra() : !vista && abre('pausa');
   });
   for (const t of ['pointerdown', 'keydown']) addEventListener(t, Sonido.inicia);
   document.addEventListener('input', e => {
     if (e.target.id === 'parte') { act.parte = +e.target.value; pinta(); }
+    if (e.target.id === 'cant' && act && act.pesa) { const n = parseFloat(e.target.value.replace(',', '.')); act.pesa.lb = n > 0 ? Math.min(99, n) : 0; $('dibujo').innerHTML = dibujo(); E.refrescaDefs(); }
     const j = e.target.dataset.j; if (j) { aj[j] = e.target.type === 'checkbox' ? e.target.checked : +e.target.value; Guardado.guardarAjustes(aj); aplicaAjustes(); if (j === 'efectos') Sonido.toca('moneda'); }
   });
   const arrastro = E.controles();

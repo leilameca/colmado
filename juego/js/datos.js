@@ -17,6 +17,10 @@ const PRODUCTOS = {
   jabon:       { n: 'Jabón',       costo: 30, venta: 45,  uni: '',   lote: 12, ini: 10, cap: 30, alt: [] }
 };
 
+// Lugares del local, en orden: 6 del estante, 4 del depósito, 2 del mostrador y 3 de la nevera.
+const LUGARES = ['jabon', 'aceite', 'cafe', 'espaguetis', 'papitas', 'salami', 'platano', 'arroz', 'habichuelas', 'azucar', 'pan', 'huevo', 'refresco', 'agua', 'leche'];
+const ZONAS = [['Estante', 0, 6], ['Depósito', 6, 10], ['Mostrador', 10, 12], ['Nevera', 12, 15]];
+
 const CLIENTES = {
   milagros: { n: 'Doña Milagros', saldo: 450, conf: 95, fia: .35, max: 3, gusta: ['arroz', 'habichuelas', 'huevo', 'aceite', 'azucar', 'cafe', 'platano'],
     hola: ['«Mi amor, ¿tú me tienes eso?»', '«Buen día, mi vida. Mira lo que necesito».'], fiado: '«Apúntame eso ahí, que el quince te resuelvo».', gracias: '«¡Dios te lo pague!»', no: '«Ay, ¿y esa desconfianza?»' },
