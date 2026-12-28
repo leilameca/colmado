@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "juego", "runtimeExecutable": "C:\\Program Files\\nodejs\\node.exe", "runtimeArgs": ["servidor-local.js"], "port": 5180, "url": "http://127.0.0.1:5180" }
+  ]
+}

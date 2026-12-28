@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es-DO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#245C43">
+<meta name="description" content="Atiende y haz crecer tu colmado de barrio. Juego gratis, sin anuncios ni compras.">
+<title>Mi Colmadito RD</title>
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<svg id="mundo" role="img" aria-label="Tu colmado visto desde arriba">
+  <defs id="defs"></defs>
+  <g id="camara"><g id="fondo"></g><g id="gente"></g></g>
+  <rect id="noche" width="100%" height="100%" fill="#1E1B45" pointer-events="none"/>
+</svg>
+<header id="hud" hidden></header>
+<div id="zoom" hidden>
+  <button data-a="zoom:1.12" aria-label="Acercar">+</button>
+  <button data-a="zoom:0.89" aria-label="Alejar">−</button>
+</div>
+<nav id="nav" aria-label="Administración" hidden></nav>
+<main id="panel" tabindex="-1"></main>
+<div id="avisos" role="status" aria-live="polite"></div>
+<noscript>Este juego necesita JavaScript.</noscript>
+<script src="js/datos.js"></script>
+<script src="js/reglas.js"></script>
+<script src="js/guardado.js"></script>
+<script src="js/arte.js"></script>
+<script src="js/escena.js"></script>
+<script src="js/sonido.js"></script>
+<script src="js/juego.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es"><meta charset="utf-8"><title>Pruebas · Mi Colmadito RD</title>
+<style>body{font:16px system-ui;margin:24px}.no{color:#B8432A;font-weight:700}</style>
+<h1>Pruebas de las reglas</h1><pre id="r"></pre>
+<script src="../js/datos.js"></script><script src="../js/reglas.js"></script>
+<script>
+const out = []; let fallos = 0;
+const prueba = (n, f) => { try { f(); out.push('bien   ' + n); } catch (e) { fallos++; out.push('FALLA  ' + n + ' → ' + e.message); } };
+const igual = (a, b, m = '') => { if (JSON.stringify(a) !== JSON.stringify(b)) throw Error(`${m} esperaba ${JSON.stringify(b)} y dio ${JSON.stringify(a)}`); };
+const R = Reglas, GDD = [{ id: 'arroz', q: 2 }, { id: 'huevo', q: 3 }, { id: 'aceite', q: 1 }];
+const nueva = n => R.nueva({ semilla: n ?? 7 });
+
+prueba('El ejemplo del GDD suma RD$165', () => igual(R.total(GDD), 165));
+prueba('Una venta descuenta inventario y suma a la caja', () => { const s = nueva(); igual(R.vender(s, { tx: 1, cli: 'milagros', items: GDD, efectivo: 165 }).ok, true); igual([s.caja, s.inv.arroz.q, s.inv.huevo.q, s.inv.aceite.q, s.hoy.costo], [5165, 38, 27, 9, 121]); });
+prueba('Repetir la misma venta no cobra dos veces', () => { const s = nueva(); const v = { tx: 1, cli: 'milagros', items: GDD, efectivo: 165 }; R.vender(s, v); const c = JSON.stringify(s); igual(R.vender(s, v).ok, false); igual(JSON.stringify(s), c); });
+prueba('No se vende más de lo que hay, ni repartido en dos líneas', () => { const s = nueva(), c = JSON.stringify(s); igual(R.vender(s, { tx: 1, cli: 'jose', items: [{ id: 'leche', q: 7 }], efectivo: 490 }).ok, false); igual(R.vender(s, { tx: 1, cli: 'jose', items: [{ id: 'leche', q: 4 }, { id: 'leche', q: 4 }], efectivo: 560 }).ok, false); igual(JSON.stringify(s), c); });
+prueba('No acepta cantidades ni pagos inválidos', () => { const s = nueva(), c = JSON.stringify(s); for (const q of [0, -1, 1.5, NaN]) igual(R.vender(s, { tx: 1, cli: 'jose', items: [{ id: 'pan', q }], efectivo: 0 }).ok, false); igual(R.vender(s, { tx: 1, cli: 'jose', items: [{ id: 'pan', q: 1 }], efectivo: 9 }).ok, false); igual(JSON.stringify(s), c); });
+prueba('Fiado parcial: caja y libreta suman la venta', () => { const s = nueva(); R.vender(s, { tx: 1, cli: 'jose', items: [{ id: 'salami', q: 1 }, { id: 'refresco', q: 2 }], efectivo: 100 }); igual([s.caja, s.fiados.jose.saldo, s.hoy.ventas, s.hoy.fiado], [5100, 1310, 160, 60]); });
+prueba('Un abono sube la caja y no cuenta como venta', () => { const s = nueva(); R.abonar(s, 'maritza', 180); igual([s.caja, s.fiados.maritza.saldo, s.hoy.ventas, s.logros.fiado], [5180, 0, 0, 1]); igual(R.abonar(s, 'maritza', 1).ok, false); });
+prueba('La compra no pasa de la caja ni de la capacidad', () => { const s = nueva(); s.caja = 100; igual(R.comprar(s, 'arroz', 1).ok, false); s.caja = 5000; igual(R.comprar(s, 'refresco', 1).ok, true); igual(R.comprar(s, 'refresco', 1).ok, false); igual(s.caja, 4736); });
+prueba('La oferta solo aplica desde dos lotes', () => { const s = nueva(); s.plan.oferta = 'pan'; igual(R.precioCompra(s, 'pan', 1).total, 100); igual(R.precioCompra(s, 'pan', 2).total, 176); });
+prueba('Las mejoras piden dinero, día y reputación', () => { const s = nueva(); igual(R.comprarMejora(s, 'inversor').ok, false); igual(R.comprarMejora(s, 'estante').ok, true); igual(R.comprarMejora(s, 'estante').ok, false); igual([s.caja, R.capacidad(s, 'aceite'), R.capacidad(s, 'leche')], [3500, 42, 16]); });
+prueba('El apagón daña la leche una sola vez', () => { const s = nueva(); s.fase = 'abierto'; s.plan.apagon = { ini: 800, dur: 200, fin: 1000 }; s.minuto = 900; igual(R.revisaNevera(s), 0); s.minuto = 921; igual(R.revisaNevera(s), 6); igual(s.hoy.perdidas, 330); igual(R.revisaNevera(s), 0); });
+prueba('Con inversor no se daña nada', () => { const s = nueva(); s.fase = 'abierto'; s.mejoras.inversor = 1; s.plan.apagon = { ini: 800, dur: 240, fin: 1040 }; s.minuto = 1039; igual(R.revisaNevera(s), 0); igual(s.inv.leche.q, 6); });
+prueba('El día se cierra una sola vez', () => { const s = nueva(); R.abrir(s); R.cerrar(s); const c = s.caja; igual(R.cerrar(s).ok, false); igual(s.caja, c); });
+prueba('Un guardado alterado se rechaza', () => { const s = nueva(); igual(R.valido(JSON.parse(JSON.stringify(s))), true); s.caja += 1; igual(R.valido(s), false); igual(R.valido(null), false); igual(R.valido({}), false); });
+
+// Simulación: muchas partidas con decisiones al azar; las cuentas deben cuadrar siempre.
+const medias = {};
+prueba('200 partidas de 15 días: todo cuadra y nadie queda bloqueado', () => {
+  for (let n = 1; n <= 200; n++) {
+    const s = nueva(n * 97), listo = n % 2; // la mitad juega con cuidado
+    for (let d = 0; d < 15; d++) {
+      for (const id of R.porReponer(s)) R.comprar(s, id, 1);
+      if (listo) for (const m in MEJORAS) if (s.caja > MEJORAS[m].precio + 2000) R.comprarMejora(s, m);
+      R.abrir(s);
+      for (const v of s.plan.visitas.slice()) {
+        s.minuto = v.m; R.revisaNevera(s);
+        if (v.abono) igual(R.abonar(s, v.k, Math.min(v.abono, s.fiados[v.k].saldo)).ok, true, 'abono');
+        const items = v.items.filter(i => i.q <= s.inv[i.id].q), t = R.total(items);
+        const fia = v.modo === 'fiado', acepta = !fia || !listo || s.fiados[v.k].conf > 50;
+        if (!items.length || !acepta) { R.siguienteVisita(s, 'vacio'); continue; }
+        igual(R.vender(s, { tx: s.tx + 1, cli: v.k, items, efectivo: fia ? Math.min(v.parte, t) : t }).ok, true, 'venta');
+        R.siguienteVisita(s, 'atendido');
+        if (!R.valido(s)) throw Error(`cuentas descuadradas, partida ${n}, día ${s.dia}`);
+      }
+      R.cerrar(s); if (!R.valido(s)) throw Error('cierre descuadrado');
+      const k = (listo ? 'cuidadoso' : 'descuidado') + ' día ' + s.dia; (medias[k] = medias[k] || []).push([s.hoy.ventas, R.resumen(s).neto, s.caja, Object.keys(s.mejoras).length, s.hoy.atendidos]);
+      R.nuevoDia(s); if (!R.valido(s)) throw Error('día nuevo descuadrado');
+    }
+  }
+});
+out.push('', 'Balance medio (ventas, ganancia, caja, mejoras, clientes):');
+for (const k in medias) if (/día (1|3|5|10|15)$/.test(k)) out.push('  ' + k + ': ' + medias[k][0].map((_, i) => Math.round(medias[k].reduce((a, x) => a + x[i], 0) / medias[k].length * 10) / 10).join(' · '));
+document.getElementById('r').textContent = (fallos ? `FALLAN ${fallos}` : 'TODO BIEN') + `\n\n` + out.join('\n');
+document.getElementById('r').className = fallos ? 'no' : '';
+</script></html>
