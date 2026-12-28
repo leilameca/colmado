@@ -54,7 +54,7 @@ const Nube = (() => {
   }
   async function revisaYa(vuelta = 0) {
     const c = lee(); if (!c || !c.rt) return 'nada';
-    const r = await datos('/rest/v1/partidas?select=datos,version,equipos'); if (!r.ok || !Array.isArray(r.d)) return 'red';
+    const r = await datos('/rest/v1/partidas?select=datos,version,equipos', { metodo: 'GET' }); if (!r.ok || !Array.isArray(r.d)) return 'red';
     const f = r.d[0], x = Guardado.crudo(), hay = !!Guardado.cargar().s, llego = !!f && !!c.marca && (f.equipos || {})[c.equipo] === c.marca, sucio = (lee() || {}).sucio && !(llego && x === c.env); otra = null;
     let sale = 'igual';
     if (!f) { cambia({ base: 0, sucio: hay ? 1 : 0 }); }

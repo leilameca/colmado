@@ -12,6 +12,7 @@ const porId = id => Object.values(N.gente).find(u => u.id === id);
 function api(q, u, c) {
   const p = u.pathname, no = (e, error_code) => [e, { code: e, error_code, msg: error_code }];
   if (q.headers.apikey !== 'sb_publishable_prueba') { N.mal.push('sin apikey ' + p); return no(401, 'no_api_key'); }
+  if (q.method !== (p === '/rest/v1/partidas' ? 'GET' : 'POST')) { N.mal.push(q.method + ' ' + p); return no(400, 'PGRST102'); } // como el verdadero
   if (p === '/auth/v1/signup') { if (N.gente[c.email]) return no(422, 'user_already_exists'); if (c.password.length < 6) return no(422, 'weak_password'); return [200, da(N.gente[c.email] = { id: 'u' + ++serie, email: c.email, clave: c.password })]; }
   if (p === '/auth/v1/token' && u.searchParams.get('grant_type') === 'password') { const g = N.gente[c.email]; return g && g.clave === c.password ? [200, da(g)] : no(400, 'invalid_credentials'); }
   if (p === '/auth/v1/token') { const id = N.vuelve[c.refresh_token]; delete N.vuelve[c.refresh_token]; return id && porId(id) ? [200, da(porId(id))] : no(400, 'refresh_token_not_found'); }
