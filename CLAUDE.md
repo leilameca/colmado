@@ -24,6 +24,12 @@ Documento base: `Mi_Colmadito_RD_GDD.md` (en Descargas de la PC de Leilany; no e
 - Toda venta pasa por `Reglas.vender` con su número `tx`; no tocar caja ni inventario fuera de `reglas.js`.
 - Probar reglas: abrir `juego/pruebas/pruebas.html`. Jugar partidas reales: `node servidor-local.js` y
   `node juego/pruebas/jugar.js 1440x900 2 CARPETA` (celular: `390x844 ... movil`).
+## Ideas pendientes (de las diez propuestas el 2026-12-28)
+
+Leilany aprobó la 1, la 3 y la 4 (cámara del celular, meta del día y vecinos con historia). Quedan pendientes, sin
+aprobar todavía: pedidos hablados, precios puestos por el jugador, decorar el colmado, más clientes y productos,
+ambiente del barrio con lluvia, resumen semanal y delivery (fase futura del GDD). Las historias están en `juego/js/historias.js`.
+
 ## Skills del proyecto (`.claude/skills/`)
 
 - Para elegir la skill adecuada: `router`. Las de Godot, Unity, Unreal, Roblox,

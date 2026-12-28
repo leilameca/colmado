@@ -30,10 +30,11 @@ async function chequea(nombre) { // tamaños, texto cortado y desbordes en la pa
 const vistas = new Set();
 async function mira(nombre) { if (vistas.has(nombre)) return; vistas.add(nombre); await espera(60); await chequea(nombre); await foto(String(vistas.size).padStart(2, '0') + '_' + nombre); }
 
-let escenaClics = 0, puertas = 0, escritas = 0;
+let cuentos = 0, seguidos = 0, fuera = 0, escenaClics = 0, puertas = 0, escritas = 0;
 async function atiende() { // resuelve el estado actual del mostrador con lo que ve un jugador
   const v = await ver(), a = v.act; if (!a) return;
   const f = v.s.fiados[a.k];
+  if (a.etapa === 'historia') { cuentos++; await mira('historia'); return pulsa(await js(`document.querySelector('[data-a="decide:0"]').disabled`) ? '[data-a="decide:1"]' : '[data-a="decide:0"]'); }
   if (a.etapa === 'abono') { await mira('abono'); return pulsa('[data-a=abono]'); }
   if (a.etapa === 'busca') {
     if (a.pesa) {
@@ -43,7 +44,8 @@ async function atiende() { // resuelve el estado actual del mostrador con lo que
       return pulsa('[data-a=pesaSi]');
     }
     const i = a.items.find(x => x.h < x.q && !x.b); await mira('pedido');
-    if (!i) { const f = a.items.some(x => x.b && ['agua', 'refresco', 'leche'].includes(x.id)); if (await js(`document.getElementById('puerta_abierta').style.display===''`)) { puertas++; await mira('nevera_abierta'); } else if (!f) await mira('buscando'); return espera(20); }
+    if (!i) { const c = await js(`(()=>{if(innerWidth>799)return null;const b=document.getElementById('dep').getBoundingClientRect(),p=document.getElementById('panel').getBoundingClientRect().top;return b.left>-8&&b.right<innerWidth+8&&b.top+b.height*.45<p&&b.top>40})()`); if (c !== null) c ? seguidos++ : fuera++;
+      const f = a.items.some(x => x.b && ['agua', 'refresco', 'leche'].includes(x.id)); if (await js(`document.getElementById('puerta_abierta').style.display===''`)) { puertas++; await mira('nevera_abierta'); } else if (!f) await mira('buscando'); return espera(20); }
     if (v.s.inv[i.id].q < i.q) { await mira('falta'); const o = await js(`document.querySelector('.fila.falta .bot').dataset.a`); return pulsa(`[data-a="${o}"]`); }
     // primero intenta en el propio local; si no se ve, usa la lista
     const enEscena = await js(`(()=>{const e=document.querySelector('#fondo [data-p="${i.id}"]');if(!e)return null;const b=e.getBoundingClientRect();for(const [u,w] of [[.5,.5],[.3,.5],[.7,.5],[.5,.7]]){const x=b.x+b.width*u,y=b.y+b.height*w,t=document.elementFromPoint(x,y);if(t&&t.closest('[data-p]')===e)return{x,y}}return null})()`);
@@ -94,16 +96,17 @@ async function atiende() { // resuelve el estado actual del mostrador con lo que
       if (v.s.minuto > 1190) await mira('noche');
       await atiende().catch(async e => { if (/No existe|Desactivado/.test(e.message)) return espera(60); await foto('error'); throw e; }); // el cliente pudo irse entre medio
     }
-    await mira('cierre'); const s = (await ver()).s;
+    await mira('cierre'); await mira('cierre' + d); const s = (await ver()).s;
     if (!await js(`Reglas.valido(verJuego().s)`)) throw Error('Las cuentas no cuadran');
-    console.log(`día ${d}: atendidos ${s.hoy.atendidos}, idos ${s.hoy.idos}, ventas ${s.hoy.ventas}, fiado ${s.hoy.fiado}, abonos ${s.hoy.abonos}, pérdidas ${s.hoy.perdidas}, caja ${s.caja}, rep ${s.rep}`);
+    console.log(`día ${d}: atendidos ${s.hoy.atendidos}, idos ${s.hoy.idos} (${s.hoy.cansados} cansados), meta ${s.meta.t} ${s.meta.ok ? "cumplida" : "no"}, ventas ${s.hoy.ventas}, fiado ${s.hoy.fiado}, abonos ${s.hoy.abonos}, pérdidas ${s.hoy.perdidas}, caja ${s.caja}, rep ${s.rep}`);
     if (d === 1) { // recarga y compara
       await cdp('Page.reload'); await espera(700); await aTiempo(() => js(`!!document.querySelector('[data-a=continuar]')`)); await mira('menu_continuar'); await pulsa('[data-a=continuar]');
       const b = (await ver()).s; if (JSON.stringify(b) !== JSON.stringify(s)) throw Error('La recarga cambió la partida'); console.log('recarga: idéntica');
     }
     if (d < +dias) { await pulsa('[data-a=siguiente]'); }
   }
-  await ordenar(); if (extra) await dificiles();
+  if (!process.env.SIN_ORDEN) await ordenar(); if (extra) await dificiles();
+  if (esMovil && H > W) console.log(`cámara: se le ve ${seguidos} de ${seguidos + fuera} veces`); console.log('historias:', cuentos);
   console.log('nevera abierta vista:', puertas, '· cantidades escritas:', Math.ceil(escritas / 2));
   console.log('toques en productos del local:', escenaClics); fin(0);
 })().catch(e => { console.log('FALLA', e.message); fin(1); });
@@ -113,9 +116,9 @@ async function ordenar() { // cambia productos de lugar, llena el estante nuevo 
   const l = (await ver()).s.lugar; console.log('ordenar:', l[2] === 'arroz' && l[7] === 'cafe' ? 'cambia y se guarda' : 'FALLA');
   await mira('ordenado');
   for (const id of ['cafe', 'espaguetis', 'jabon', 'papitas']) { await pulsa('[data-a="abre:suplidores"]'); if (!await js(`document.querySelector('[data-a="comprar:${id},1"]').disabled`)) await pulsa(`[data-a="comprar:${id},1"]`); }
-  await pulsa('#panel .x'); await espera(3300); await mira('estante_nuevo_lleno'); console.log('unidades en el estante nuevo:', await js(`document.querySelectorAll('#Estante_nuevo [data-p]').length`));
+  await pulsa('#panel .x'); await espera(1200); await mira('vista_general'); await espera(2200); await mira('estante_nuevo_lleno'); console.log('unidades en el estante nuevo:', await js(`document.querySelectorAll('#Estante_nuevo [data-p]').length`));
   const s = (await ver()).s; await pulsa('[data-a="abre:pausa"]'); await pulsa('[data-a=salir]');
-  await js(`(()=>{const k='mi-colmadito-rd',d=JSON.parse(localStorage.getItem(k));delete d.lugar;localStorage.setItem(k,JSON.stringify(d))})()`); await cdp('Page.reload'); await espera(500);
+  await js(`(()=>{const k='mi-colmadito-rd',d=JSON.parse(localStorage.getItem(k));for(const x of ['lugar','vecinos','meta'])delete d[x];for(const x of ['premio','cansados','cuento','unid'])delete d.hoy[x];localStorage.setItem(k,JSON.stringify(d))})()`); await cdp('Page.reload'); await espera(500);
   await aTiempo(() => js(`!!document.querySelector('[data-a=continuar]')`)); await pulsa('[data-a=continuar]'); const v = (await ver()).s;
   console.log('partida vieja:', v.caja === s.caja && v.dia === s.dia && JSON.stringify(v.inv) === JSON.stringify(s.inv) ? 'conserva todo' : 'FALLA'); await pulsa('[data-a=abrir]');
   for (;;) { const w = await aTiempo(async () => { const w = await ver(); return w.act || w.vista === 'cierre' ? w : 0; }); if (w.vista === 'cierre') break; await atiende().catch(e => { if (!/No existe|Desactivado/.test(e.message)) throw e; }); }

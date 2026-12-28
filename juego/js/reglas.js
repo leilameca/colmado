@@ -14,14 +14,15 @@ const Reglas = (() => {
   const entre = (s, a, b) => a + Math.floor(azar(s) * (b - a + 1));
   const elige = (s, l) => l[Math.floor(azar(s) * l.length)];
 
-  const hoyVacio = () => ({ ventas: 0, costo: 0, gastos: 0, perdidas: 0, atendidos: 0, idos: 0, fiado: 0, cobrado: 0, compras: 0, abonos: 0, mejoras: 0, aporte: 0, cajaInicio: 0 });
+  const hoyVacio = () => ({ ventas: 0, costo: 0, gastos: 0, perdidas: 0, atendidos: 0, idos: 0, fiado: 0, cobrado: 0, compras: 0, abonos: 0, mejoras: 0, aporte: 0, cajaInicio: 0, premio: 0, cansados: 0, cuento: 0, unid: {} });
+  const vecinosNuevos = () => Object.fromEntries(Object.keys(CLIENTES).map(k => [k, { a: 30, h: 0, u: '' }]));
 
   function nueva(o = {}) {
     const s = {
       v: BALANCE.version, semilla: o.semilla ?? 1, dia: 1, minuto: BALANCE.abre, fase: 'preparar',
       caja: BALANCE.cajaInicial, rep: BALANCE.repInicial, nivel: 1, tx: 0,
       nombre: o.nombre || 'Mi Colmadito', avatar: o.avatar || 'duena', piel: o.piel || null, camisa: o.camisa || null,
-      lugar: [...LUGARES], inv: {}, fiados: {}, mejoras: {}, logros: {}, tuto: {}, hoy: hoyVacio(), plan: null, historial: []
+      lugar: [...LUGARES], vecinos: vecinosNuevos(), meta: null, inv: {}, fiados: {}, mejoras: {}, logros: {}, tuto: {}, hoy: hoyVacio(), plan: null, historial: []
     };
     for (const id in PRODUCTOS) { const p = PRODUCTOS[id]; s.inv[id] = { q: p.ini, v: p.ini * p.costo }; }
     for (const k in CLIENTES) s.fiados[k] = { saldo: CLIENTES[k].saldo, conf: CLIENTES[k].conf, pidio: 0, hist: CLIENTES[k].saldo ? [{ d: 0, t: 'Cuenta anterior', m: CLIENTES[k].saldo }] : [] };
@@ -62,6 +63,7 @@ const Reglas = (() => {
     for (const id in junto) costo += saca(s, id, junto[id]);
     s.tx = tx; s.caja += efectivo;
     s.hoy.ventas += t; s.hoy.costo += costo; s.hoy.cobrado += efectivo; s.hoy.fiado += f; s.hoy.atendidos++;
+    for (const id in junto) s.hoy.unid[id] = (s.hoy.unid[id] || 0) + junto[id];
     if (f) { s.fiados[cli].saldo += f; anota(s, cli, 'Fiado', f); }
     s.logros.venta = 1;
     return { ok: true, total: t, fiado: f, costo };
@@ -151,7 +153,8 @@ const Reglas = (() => {
     const visitas = [], horas = [];
     const bloques = [[450, 640, 4], [660, 820, 3], [840, 1000, 2], [1020, 1130, 3 + (pelota ? 2 : 0)], [1140, 1230, 2 + (pelota ? 1 : 0)]];
     for (const [a, b, n] of bloques) for (let i = 0; i < n; i++) horas.push(entre(s, a, b));
-    const extra = Math.floor((s.rep - 60) / 15) + (quincena ? 3 : 0);
+    const amigos = amigo(s, 'milagros') + amigo(s, 'camila') + (pelota ? 2 * amigo(s, 'ramon') : 0);
+    const extra = Math.floor((s.rep - 60) / 15) + (quincena ? 3 : 0) + amigos;
     for (let i = 0; i < extra; i++) horas.push(entre(s, 460, 1220));
     horas.sort((a, b) => a - b);
     if (d === 1) horas.splice(8);
@@ -177,13 +180,59 @@ const Reglas = (() => {
     const apagon = d > 1 && azar(s) < .4 ? { ini: entre(s, 780, 1080), dur: entre(s, 90, 240) } : null;
     if (apagon) apagon.fin = apagon.ini + apagon.dur;
     s.plan = { visitas, hechas: 0, quincena, pelota, apagon, danado: false, oferta: d > 1 && azar(s) < .5 ? elige(s, Object.keys(PRODUCTOS)) : null };
+    ponerMeta(s);
+  }
+
+  /* ---------- meta del día ---------- */
+  function ponerMeta(s) {
+    const v = s.plan.visitas, todo = v.reduce((a, x) => a + total(x.items), 0), debe = porCobrar(s), unid = {};
+    for (const x of v) for (const i of x.items) unid[i.id] = (unid[i.id] || 0) + i.q;
+    const mas = Object.keys(unid).sort((a, b) => unid[b] - unid[a]).slice(0, 4), id = elige(s, mas);
+    const op = [{ t: 'atiende', n: Math.ceil(v.length * .8), premio: 80 }, { t: 'ventas', n: Math.round(todo * .7 / 50) * 50, premio: 100 }, { t: 'vende', id, n: Math.ceil(unid[id] * .7), premio: 80 }, { t: 'espera', n: 1, premio: 100 }];
+    if (debe >= 600) op.push({ t: 'abonos', n: Math.max(50, Math.round(debe * (s.plan.quincena ? .25 : .06) / 10) * 10), premio: 90 });
+    s.meta = { ...(s.dia === 1 ? { t: 'atiende', n: 6, premio: 60 } : elige(s, op.filter(o => !s.meta || o.t !== s.meta.t))), ok: 0 };
+  }
+  function avance(s) {
+    const m = s.meta, h = s.hoy; if (!m) return null;
+    const v = { atiende: h.atendidos, ventas: h.ventas, vende: h.unid[m.id] || 0, abonos: h.abonos, espera: h.cansados ? 0 : 1 }[m.t];
+    const falla = !m.ok && (m.t === 'espera' ? h.cansados > 0 : s.fase === 'cerrado');
+    return { ...m, v: Math.min(v, m.n), falla };
+  }
+  function revisaMeta(s) { // paga el premio una sola vez
+    const m = s.meta; if (!m || m.ok) return 0;
+    if (m.t === 'espera' ? s.fase !== 'cerrado' || s.hoy.cansados : avance(s).v < m.n) return 0;
+    m.ok = 1; s.caja += m.premio; s.hoy.premio += m.premio; cambiaRep(s, 1); return m.premio;
+  }
+
+  /* ---------- vecinos: recuerdan cómo los tratas ---------- */
+  const amigo = (s, k) => s.vecinos[k].h >= HISTORIAS[k].cap.length ? 1 : 0;
+  function recuerda(s, k, como) { // bien | fio | parte | espero | nego
+    const v = s.vecinos[k], d = { bien: 4, fio: 6, parte: 4, espero: -8, nego: s.fiados[k].conf >= 80 ? -8 : -2 }[como];
+    if (d === undefined) return;
+    v.a = limita(v.a + d, 0, 100); v.u = como;
+  }
+  function capitulo(s, k) { // uno al día y nunca durante el tutorial
+    const v = s.vecinos[k], c = HISTORIAS[k].cap[v.h];
+    return c && s.dia > 1 && !s.hoy.cuento && v.a >= c.a ? c : null;
+  }
+  const alcanza = (s, o) => !o.da || s.inv[o.da[0]].q >= o.da[1];
+  function decide(s, k, i) {
+    const c = capitulo(s, k), o = c && c.op[i], v = s.vecinos[k], f = s.fiados[k];
+    if (!o) return no('Esa historia ya pasó.');
+    if (!alcanza(s, o)) return no(`No alcanza: ${PRODUCTOS[o.da[0]].n}.`);
+    if (o.da) s.hoy.perdidas += saca(s, ...o.da);
+    if (o.trae) s.inv[o.trae[0]].q += o.trae[1];
+    f.conf = limita(f.conf + (o.conf || 0), 5, 100); cambiaRep(s, o.rep || 0); v.a = limita(v.a + (o.a || 0), 0, 100);
+    const monto = o.abona ? Math.min(f.saldo, Math.ceil(f.saldo * o.abona / 5) * 5) : 0;
+    if (monto) abonar(s, k, monto);
+    v.h++; s.hoy.cuento = 1; return { ok: true, dice: o.d, monto, amigo: amigo(s, k) };
   }
 
   function abrir(s) {
     if (s.fase !== 'preparar') return no('El colmado ya abrió.');
     s.fase = 'abierto'; return { ok: true };
   }
-  function siguienteVisita(s, resultado) { // atendido | rechazado | impaciente | vacio
+  function siguienteVisita(s, resultado) { if (resultado === 'impaciente') s.hoy.cansados++; // atendido | rechazado | impaciente | vacio
     s.plan.hechas++;
     if (resultado !== 'atendido') s.hoy.idos++;
   }
@@ -203,13 +252,14 @@ const Reglas = (() => {
     s.fase = 'cerrado'; s.minuto = BALANCE.cierra;
     const g = Math.min(s.caja, BALANCE.gastoDia); s.caja -= g; s.hoy.gastos += g;
     if (s.plan.pelota) s.logros.pelota = 1;
+    const premio = revisaMeta(s);
     s.hoy.sube = subirNivel(s);
     const r = resumen(s); s.historial.push({ dia: s.dia, ventas: r.ventas, neto: r.neto, caja: s.caja }); if (s.historial.length > 30) s.historial.shift();
-    return { ok: true, ...r };
+    return { ok: true, ...r, premioAhora: premio };
   }
   function resumen(s) {
     const h = s.hoy, bruto = h.ventas - h.costo;
-    return { ...h, bruto, neto: bruto - h.gastos - h.perdidas, esperado: h.cajaInicio + h.cobrado + h.abonos + h.aporte - h.compras - h.gastos - h.mejoras };
+    return { ...h, bruto, neto: bruto - h.gastos - h.perdidas, esperado: h.cajaInicio + h.cobrado + h.abonos + h.aporte + h.premio - h.compras - h.gastos - h.mejoras };
   }
   function nuevoDia(s) {
     if (s.fase !== 'cerrado') return no('Primero cierra el día.');
@@ -227,7 +277,14 @@ const Reglas = (() => {
     s.lugar[i] = b; s.lugar[j] = a; return { ok: true };
   }
   // Las partidas guardadas antes de esta mejora no traen los lugares.
-  const completa = s => { if (s && typeof s === 'object' && s.lugar === undefined) s.lugar = [...LUGARES]; return s; };
+  function completa(s) {
+    if (!s || typeof s !== 'object' || !s.hoy) return s;
+    if (s.lugar === undefined) s.lugar = [...LUGARES];
+    if (s.vecinos === undefined) s.vecinos = vecinosNuevos();
+    if (s.meta === undefined) s.meta = null; // la primera meta llega al día siguiente
+    for (const [k, v] of Object.entries(hoyVacio())) if (s.hoy[k] === undefined) s.hoy[k] = v;
+    return s;
+  }
 
   // Comprueba que las cuentas cuadran; se usa en pruebas y al cargar.
   function valido(s) {
@@ -237,11 +294,13 @@ const Reglas = (() => {
       for (const id in PRODUCTOS) { const i = s.inv[id]; if (!i || !entero(i.q) || i.q < 0 || !entero(i.v) || i.v < 0) return false; }
       for (const k in CLIENTES) { const f = s.fiados[k]; if (!f || !entero(f.saldo) || f.saldo < 0 || !Array.isArray(f.hist)) return false; }
       if (!Array.isArray(s.lugar) || s.lugar.length !== LUGARES.length || new Set(s.lugar).size !== LUGARES.length || !s.lugar.every((id, i) => PRODUCTOS[id] && !!PRODUCTOS[id].frio === i >= 12)) return false;
+      for (const k in CLIENTES) { const v = s.vecinos[k]; if (!v || !(v.a >= 0 && v.a <= 100) || !entero(v.h) || v.h < 0 || v.h > 3) return false; }
+      if (s.meta && !(entero(s.meta.n) && entero(s.meta.premio))) return false;
       if (!s.plan || !Array.isArray(s.plan.visitas) || !entero(s.plan.hechas)) return false;
       if (!s.plan.visitas.every(v => CLIENTES[v.k] && v.items.every(i => PRODUCTOS[i.id]))) return false;
       return !!(s.hoy && s.mejoras && s.logros && s.tuto && Array.isArray(s.historial)) && resumen(s).esperado === s.caja;
     } catch { return false; }
   }
 
-  return { nueva, total, capacidad, valorInventario, porCobrar, equipos, patrimonio, cambiaRep, esQuincena, vender, abonar, pedirAbono, precioCompra, comprar, puedeMejora, comprarMejora, planear, abrir, siguienteVisita, sinLuz, aguante, revisaNevera, cerrar, resumen, nuevoDia, porReponer, mover, completa, valido, azar };
+  return { nueva, total, capacidad, valorInventario, porCobrar, equipos, patrimonio, cambiaRep, esQuincena, vender, abonar, pedirAbono, precioCompra, comprar, puedeMejora, comprarMejora, planear, abrir, siguienteVisita, sinLuz, aguante, revisaNevera, cerrar, resumen, nuevoDia, porReponer, avance, revisaMeta, amigo, recuerda, capitulo, alcanza, decide, mover, completa, valido, azar };
 })();

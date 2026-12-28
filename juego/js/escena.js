@@ -1,7 +1,7 @@
 // Dibuja el colmado y mueve a los clientes. No conoce las reglas: recibe el estado y lo pinta.
 const Escena = (() => {
   const $ = id => document.getElementById(id);
-  let zoom = 1, panX = 0, panY = 0, firma = '', modo = '', nDefs = 0, base = { k: 1, x: 0, y: 0 };
+  let zoom = 1, panX = 0, panY = 0, firma = '', modo = '', nDefs = 0, base = { k: 1, x: 0, y: 0 }, cam = base, ped = { general: true, foco: null }, borde = 0, vuelve = false, miraS = 0;
 
   function refrescaDefs() { // los degradados se registran al dibujar
     const n = Object.keys(defs).length;
@@ -117,7 +117,7 @@ const Escena = (() => {
     const p = P(dep.x, dep.y); e.setAttribute('transform', `translate(${f1(p[0])} ${f1(p[1] - (anda ? 2 : 0))}) scale(.86)`);
     puerta(dep.espera > 0 && !!PRODUCTOS[dep.tareas[0].id].frio);
   }
-  const busca = (id, alTraer) => { dep.tareas.push({ id, alTraer }); };
+  const busca = (id, alTraer) => { vuelve = !lateral(); dep.tareas.push({ id, alTraer }); };
   function suelta(yaEnCasa) { dep.tareas = []; dep.lleva = []; dep.espera = 0; if (yaEnCasa) { [dep.x, dep.y] = CASA; dep.dir = -1; dep.anda = false; } pintaDep(); }
   function trabaja(dt, calma) {
     if (calma && dep.tareas.length) { const l = dep.tareas; suelta(true); for (const t of l) t.alTraer(); return; } // sin movimiento: al momento
@@ -145,12 +145,35 @@ const Escena = (() => {
     let k = lado ? Math.min(ancho / 880, alto / 650) : Math.max(w / 527, .6);
     if (enCalle) k = lado ? Math.min(ancho / 950, h / 780) : w / 640;
     base = { k, x: enCalle && lado ? w - ancho / 2 - 10 : ancho * (lado ? .5 : .525), y: enCalle ? (lado ? h * .45 : 330 * k + 130) : lado ? 66 + 236 * k + Math.max(0, (alto - 610 * k) / 2) : 70 + 236 * k };
-    aplica();
+    cam = objetivo(); aplica();
   }
+  // En vertical el local no cabe: la cámara sigue a quien atiende y a lo que toca buscar.
+  function objetivo() {
+    if (modo !== 'local' || lateral()) return base;
+    const w = innerWidth, T = 78, B = Math.max(T + 150, borde || innerHeight * .5);
+    if (ped.general && miraS <= 0) { const k = Math.max(.4, Math.min(w / 750, (B - T) / 590)); return { k, x: w / 2 - 32 * k, y: (T + B) / 2 - 63 * k }; }
+    const k = base.k, ocupado = dep.tareas.length || dep.lleva.length || dep.anda;
+    const [px, py] = miraS > 0 ? P(4.8, .9) : ocupado || !ped.foco ? P(dep.x, dep.y) : P(...sitio(ped.foco)), o = { ...base };
+    const sx = o.x + px * k, sy = o.y + py * k;
+    o.x += Math.max(w * .3 - sx, 0) + Math.min(w * .68 - sx, 0); // solo se mueve lo necesario
+    o.y += Math.max(T + 125 * k - sy, 0); if (o.y + py * k > B - 14) o.y = B - 14 - py * k;
+    return o;
+  }
+  function camara(dt, calma, general, foco) { // general null = deja la cámara quieta
+    if (modo !== 'local' || lateral() || general === null) return;
+    if (general !== ped.general) vuelve = true;
+    ped = { general, foco }; if (miraS > 0) miraS -= dt;
+    const o = objetivo(), f = calma ? 1 : 1 - Math.exp(-dt * 5), m = (a, b) => Math.abs(b - a) < .002 ? b : a + (b - a) * f;
+    if (vuelve) { panX = Math.abs(panX) < 1 ? 0 : panX * (1 - f); panY = Math.abs(panY) < 1 ? 0 : panY * (1 - f); if (!panX && !panY) vuelve = false; }
+    if (!vuelve && o.k === cam.k && Math.abs(o.x - cam.x) < .2 && Math.abs(o.y - cam.y) < .2) return;
+    cam = { k: m(cam.k, o.k), x: m(cam.x, o.x), y: m(cam.y, o.y) }; aplica();
+  }
+  const panelEn = y => { borde = y; };
+  const mira = () => { miraS = 2.2; vuelve = true; }; // enseña el estante nuevo
   function aplica() {
     const lim = 320 * base.k * zoom; panX = Math.max(-lim, Math.min(lim, panX)); panY = Math.max(-lim, Math.min(lim, panY));
     if (modo === 'calle') { panX = panY = 0; zoom = 1; }
-    $('camara').setAttribute('transform', `translate(${f1(base.x + panX)} ${f1(base.y + panY)}) scale(${(base.k * zoom).toFixed(3)})`);
+    $('camara').setAttribute('transform', `translate(${f1(cam.x + panX)} ${f1(cam.y + panY)}) scale(${(cam.k * zoom).toFixed(3)})`);
   }
   const acerca = f => { zoom = Math.max(.8, Math.min(1.4, zoom * f)); aplica(); };
   function controles() {
@@ -158,7 +181,7 @@ const Escena = (() => {
     m.addEventListener('pointerdown', e => { dedos.set(e.pointerId, [e.clientX, e.clientY]); if (dedos.size === 1) movio = 0; sep = 0; });
     addEventListener('pointermove', e => {
       const a = dedos.get(e.pointerId); if (!a) return;
-      if (dedos.size === 1) { const dx = e.clientX - a[0], dy = e.clientY - a[1]; movio += Math.abs(dx) + Math.abs(dy); if (movio > 8) { panX += dx; panY += dy; aplica(); } }
+      if (dedos.size === 1) { const dx = e.clientX - a[0], dy = e.clientY - a[1]; movio += Math.abs(dx) + Math.abs(dy); if (movio > 8) { vuelve = false; panX += dx; panY += dy; aplica(); } }
       dedos.set(e.pointerId, [e.clientX, e.clientY]);
       if (dedos.size === 2) { const [p, q] = [...dedos.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (sep) acerca(d / sep); sep = d; movio = 99; }
     });
@@ -190,5 +213,5 @@ const Escena = (() => {
     $('noche').style.opacity = sinLuz ? .58 : t * .34;
     $('mundo').classList.toggle('oscuro', sinLuz || t > .5);
   }
-  return { busca, suelta, trabaja, producto, retrato, figura, icono, logotipo, pieza, local, calle, encuadra, acerca, controles, mueve, quita, luz, lateral, refrescaDefs };
+  return { camara, panelEn, mira, busca, suelta, trabaja, producto, retrato, figura, icono, logotipo, pieza, local, calle, encuadra, acerca, controles, mueve, quita, luz, lateral, refrescaDefs };
 })();
