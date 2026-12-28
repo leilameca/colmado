@@ -56,5 +56,38 @@ const HISTORIAS = {
       { a: 76, t: '«Abrí el salón y está lleno. Te traje este café, para que brindemos de negocio a negocio».', r: 'Abrió su salón y brindó contigo.',
         op: [{ t: '¡Por las dos esquinas!', d: '«Cuando haya fila, yo te entretengo a la gente».', a: 10, rep: 2, trae: ['cafe', 3] }] }
     ]
+  },
+  kelvin: {
+    carino: '«¡Aquí es que yo hago mi parada!»', premio: 'Le enseñó los atajos a Wandy: el delivery vuelve más rápido.',
+    cap: [
+      { a: 38, t: '«Este motor lo estoy pagando a plazos. Me faltan seis cuotas y es mío, mío».', r: 'Estaba pagando su motor a plazos.',
+        op: [{ t: 'Seis se van volando', d: '«Volando no, que yo manejo suave».', a: 8 }, { t: 'Guarda un chin cada día', d: '«Eso voy a hacer. Una alcancía en la casa».', a: 9 }] },
+      { a: 56, t: '«Llevé a una señora a dar a luz. ¡Llegamos a tiempo! Estoy que ni he comido».', r: 'Llevó a una señora a dar a luz y llegó a tiempo.',
+        op: [{ t: 'Toma, va por la casa', d: '«¡Tú sí eres gente! Le van a poner Kelvin al niño, creo».', a: 14, rep: 3, da: ['pan', 3] }, { t: '¡Qué susto! ¿Y el bebé?', d: '«Gordito y gritando. Todo bien».', a: 6 }] },
+      { a: 76, t: '«¡Pagué la última cuota! Le puse tu colmado en la calcomanía de atrás».', r: 'Terminó de pagar su motor.',
+        op: [{ t: '¡Ahora sí es tuyo!', d: '«Dile a Wandy que le voy a enseñar mis atajos».', a: 10, rep: 2 }] }
+    ]
+  },
+  lucia: {
+    carino: '«¡Hola! Hoy sí me aprendí la lista de memoria».', premio: 'Su abuela ahora pide por teléfono todos los días.',
+    cap: [
+      { a: 38, t: '«Mi abuela dice que si traigo bien la devuelta me deja aprender a cocinar».', r: 'Hacía los mandados para que su abuela le enseñara a cocinar.',
+        op: [{ t: 'Vamos a contarla juntos', d: '«Cinco, diez, quince… ¡está completa!»', a: 10 }, { t: 'Guárdala en el bolsillo', d: '«En este, que no tiene hoyo».', a: 7 }] },
+      { a: 56, t: '«Hoy cocino yo por primera vez. Pero se me olvidó decirte del sazón…»', r: 'Cocinó por primera vez.',
+        op: [{ t: 'Llévate dos sobres', d: '«¡Te voy a guardar un plato!»', a: 14, rep: 2, da: ['sazon', 2] }, { t: 'Pregúntale a tu abuela', d: '«Voy corriendo y vuelvo».', a: 4 }] },
+      { a: 76, t: '«Mi abuela probó mi moro y se quedó callada. ¡Eso es que le gustó! Te trajimos huevos del patio».', r: 'Su moro dejó callada a su abuela.',
+        op: [{ t: '¡Felicidades, chef!', d: '«Dice mi abuela que te va a llamar para los pedidos grandes».', a: 10, rep: 2, trae: ['huevo', 12] }] }
+    ]
+  },
+  erik: {
+    carino: '«¡Qué lo qué! ¿Lo dije bien?»', premio: 'Recomienda tu colmado: sube tu reputación cada mañana.',
+    cap: [
+      { a: 38, t: '«Busco la playa hace dos horas. Tres personas me explicaron y las tres me invitaron a comer».', r: 'Llegó perdido, buscando la playa.',
+        op: [{ t: 'Te hago un mapa', d: '«¡Ah! Doblar en la mata de mango. Ahora entiendo».', a: 10 }, { t: 'Aquí se come primero', d: '«Eso me dijeron todos».', a: 8 }] },
+      { a: 54, t: '«Ya encontré la playa. Pero volví, porque aquí la gente me saluda. ¿Qué es lo más dominicano que vendes?»', r: 'Encontró la playa y volvió al barrio.',
+        op: [{ t: 'Prueba este salami', d: '«Con plátano… ¡ahora no me quiero ir!»', a: 14, rep: 3, da: ['salami', 1] }, { t: 'El fiado', d: '«Leí el letrero: “mañana sí”. ¡Vengo mañana!»', a: 7 }] },
+      { a: 74, t: '«Cambié el pasaje: me quedo un mes más. Doña Milagros me está enseñando dominó».', r: 'Se quedó un mes más y aprende dominó.',
+        op: [{ t: 'Ya eres del barrio', d: '«Le escribí a mis amigos: si vienen, primero al colmado».', a: 10, rep: 2 }] }
+    ]
   }
 };

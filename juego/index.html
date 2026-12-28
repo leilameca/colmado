@@ -12,9 +12,10 @@
 <body>
 <svg id="mundo" role="img" aria-label="Tu colmado visto desde arriba">
   <defs id="defs"></defs>
-  <g id="camara"><g id="fondo"></g><g id="gente"></g></g>
+  <g id="camara"><g id="fondo"></g><g id="vida"></g><g id="gente"></g><g id="trafico"></g></g>
   <rect id="noche" width="100%" height="100%" fill="#1E1B45" pointer-events="none"/>
 </svg>
+<canvas id="clima" hidden></canvas>
 <header id="hud" hidden></header>
 <div id="zoom" hidden>
   <button data-a="zoom:1.12" aria-label="Acercar">+</button>
@@ -28,6 +29,8 @@
 <script src="js/historias.js"></script>
 <script src="js/reglas.js"></script>
 <script src="js/guardado.js"></script>
+<script src="js/cuenta-config.js"></script>
+<script src="js/nube.js"></script>
 <script src="js/arte.js"></script>
 <script src="js/escena.js"></script>
 <script src="js/sonido.js"></script>

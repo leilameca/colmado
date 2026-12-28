@@ -14,7 +14,8 @@ const Reglas = (() => {
   const entre = (s, a, b) => a + Math.floor(azar(s) * (b - a + 1));
   const elige = (s, l) => l[Math.floor(azar(s) * l.length)];
 
-  const hoyVacio = () => ({ ventas: 0, costo: 0, gastos: 0, perdidas: 0, atendidos: 0, idos: 0, fiado: 0, cobrado: 0, compras: 0, abonos: 0, mejoras: 0, aporte: 0, cajaInicio: 0, premio: 0, cansados: 0, cuento: 0, unid: {} });
+  const hoyVacio = () => ({ ventas: 0, costo: 0, gastos: 0, perdidas: 0, atendidos: 0, idos: 0, fiado: 0, cobrado: 0, compras: 0, abonos: 0, mejoras: 0, aporte: 0, cajaInicio: 0, premio: 0, cansados: 0, cuento: 0, envios: 0, viajes: 0, unid: {} });
+  const decoNueva = () => ({ pared: 'menta', piso: 'mosaico', letrero: 'verde', matas: 0, banderitas: 0, radio: 0, tiene: {} });
   const vecinosNuevos = () => Object.fromEntries(Object.keys(CLIENTES).map(k => [k, { a: 30, h: 0, u: '' }]));
 
   function nueva(o = {}) {
@@ -22,7 +23,7 @@ const Reglas = (() => {
       v: BALANCE.version, semilla: o.semilla ?? 1, dia: 1, minuto: BALANCE.abre, fase: 'preparar',
       caja: BALANCE.cajaInicial, rep: BALANCE.repInicial, nivel: 1, tx: 0,
       nombre: o.nombre || 'Mi Colmadito', avatar: o.avatar || 'duena', piel: o.piel || null, camisa: o.camisa || null,
-      lugar: [...LUGARES], vecinos: vecinosNuevos(), meta: null, inv: {}, fiados: {}, mejoras: {}, logros: {}, tuto: {}, hoy: hoyVacio(), plan: null, historial: []
+      lugar: [...LUGARES], vecinos: vecinosNuevos(), deco: decoNueva(), meta: null, inv: {}, fiados: {}, mejoras: {}, logros: {}, tuto: {}, hoy: hoyVacio(), plan: null, historial: []
     };
     for (const id in PRODUCTOS) { const p = PRODUCTOS[id]; s.inv[id] = { q: p.ini, v: p.ini * p.costo }; }
     for (const k in CLIENTES) s.fiados[k] = { saldo: CLIENTES[k].saldo, conf: CLIENTES[k].conf, pidio: 0, hist: CLIENTES[k].saldo ? [{ d: 0, t: 'Cuenta anterior', m: CLIENTES[k].saldo }] : [] };
@@ -134,14 +135,15 @@ const Reglas = (() => {
       if (pelota && azar(s) < .5) id = elige(s, ['refresco', 'papitas', 'agua']);
       if (usados[id]) continue;
       const p = PRODUCTOS[id];
-      let q = p.granel ? entre(s, 1, 3) : id === 'huevo' ? entre(s, 2, 6) : id === 'pan' || id === 'platano' ? entre(s, 1, 4) : p.venta >= 55 ? 1 : entre(s, 1, 2);
+      let q = id === 'queso' ? 1 : p.granel ? entre(s, 1, 3) : id === 'sazon' || id === 'mentas' ? entre(s, 2, 5) : id === 'huevo' ? entre(s, 2, 6) : id === 'pan' || id === 'platano' ? entre(s, 1, 4) : p.venta >= 55 ? 1 : entre(s, 1, 2);
       if (c.presupuesto) q = Math.min(q, Math.floor((c.presupuesto - gasto) / p.venta));
       if (q < 1) continue;
       usados[id] = 1; gasto += q * p.venta; items.push({ id, q });
     }
     return items.length ? items : [{ id: 'pan', q: 2 }];
   }
-  function pagaCon(s, t) { // billete con que paga; a veces trae el dinero exacto
+  function pagaCon(s, t, grande) { // billete con que paga; a veces trae el dinero exacto
+    if (grande) return [500, 1000].find(b => b >= t) || Math.ceil(t / 1000) * 1000;
     if (azar(s) < .2) return t;
     const b = BALANCE.billetes.filter(x => x >= t);
     if (!b.length) return Math.ceil(t / 1000) * 1000;
@@ -173,13 +175,19 @@ const Reglas = (() => {
       if (d === 1 && i === 0) Object.assign(v, { k: 'milagros', modo: 'efectivo', paga: 200, items: [{ id: 'arroz', q: 2 }, { id: 'huevo', q: 3 }, { id: 'aceite', q: 1 }] });
       if (d === 1 && i === 1) Object.assign(v, { k: 'jose', modo: 'fiado', items: [{ id: 'salami', q: 1 }, { id: 'refresco', q: 2 }] });
       if (d === 1 && i === 2 && (v.k === 'jose' || v.k === 'milagros')) Object.assign(v, { k: 'camila', modo: 'efectivo', items: [{ id: 'pan', q: 2 }, { id: 'agua', q: 1 }] });
-      v.paga = v.paga || pagaCon(s, total(v.items));
+      v.paga = v.paga || pagaCon(s, total(v.items), CLIENTES[v.k].grande);
       v.parte = Math.round(total(v.items) * (.4 + azar(s) * .4) / 5) * 5; // lo más que puede pagar hoy si pide fiado
       visitas.push(v); antes = previo; previo = v.k;
     });
     const apagon = d > 1 && azar(s) < .4 ? { ini: entre(s, 780, 1080), dur: entre(s, 90, 240) } : null;
     if (apagon) apagon.fin = apagon.ini + apagon.dur;
-    s.plan = { visitas, hechas: 0, quincena, pelota, apagon, danado: false, oferta: d > 1 && azar(s) < .5 ? elige(s, Object.keys(PRODUCTOS)) : null };
+    s.plan = { visitas, hechas: 0, quincena, pelota, apagon, danado: false, oferta: d > 1 && azar(s) < .5 ? elige(s, Object.keys(PRODUCTOS)) : null, lluvia: null, llamadas: [] };
+    if (d > 1 && azar(s) < .35) { const ini = entre(s, 560, 1000); s.plan.lluvia = { ini, fin: ini + entre(s, 120, 260) }; }
+    if (d > 1) for (let i = entre(s, 1, 2) + (s.plan.lluvia ? 1 : 0) + amigo(s, 'lucia'); i > 0; i--) { // cuando llueve llaman más
+      const m = s.plan.lluvia && i === 1 ? s.plan.lluvia.ini + 20 : entre(s, 500, 1150), tel = claves.filter(c => !CLIENTES[c].sinTel), libres = tel.filter(c => !visitas.some(v => v.k === c && Math.abs(v.m - m) < 90));
+      const k = elige(s, libres.length ? libres : tel); s.plan.llamadas.push({ m, k, items: pedido(s, k, false), est: 'espera', t: 0 });
+    }
+    s.plan.llamadas.sort((a, b) => a.m - b.m);
     ponerMeta(s);
   }
 
@@ -228,6 +236,48 @@ const Reglas = (() => {
     v.h++; s.hoy.cuento = 1; return { ok: true, dice: o.d, monto, amigo: amigo(s, k) };
   }
 
+  /* ---------- decoración ---------- */
+  const tieneDeco = (s, t, o) => !DECORA[t].op[o].precio || !!s.deco.tiene[t + '_' + o];
+  function decorar(s, t, o) { // compra si hace falta y lo pone; los detalles se quitan y se ponen
+    const x = DECORA[t] && DECORA[t].op[o]; if (!x) return no('Eso no existe.');
+    const nuevo = !tieneDeco(s, t, o);
+    if (nuevo) {
+      if (s.caja < x.precio) return no(`Te faltan RD$${(x.precio - s.caja).toLocaleString('en-US')}.`);
+      s.caja -= x.precio; s.hoy.mejoras += x.precio; s.deco.tiene[t + '_' + o] = 1; cambiaRep(s, 1);
+    }
+    if (t === 'extra') s.deco[o] = nuevo || !s.deco[o] ? 1 : 0; else s.deco[t] = o;
+    return { ok: true, nuevo };
+  }
+
+  /* ---------- lluvia y delivery ---------- */
+  const llueve = s => { const a = s.plan.lluvia; return !!a && s.fase === 'abierto' && s.minuto >= a.ini && s.minuto < a.fin; };
+  const llamada = s => s.plan.llamadas.find(l => ['suena', 'prepara', 'camino'].includes(l.est)); // solo una a la vez
+  function tocaLlamar(s, presentes = []) {
+    if (s.fase !== 'abierto' || s.minuto >= BALANCE.cierra || llamada(s)) return null;
+    const l = s.plan.llamadas.find(x => x.est === 'espera' && x.m <= s.minuto && !presentes.includes(x.k));
+    if (l) { l.est = 'suena'; l.t = ENVIO.suena; } return l || null;
+  }
+  function contesta(s, si) {
+    const l = llamada(s); if (!l || l.est !== 'suena') return no('Ya colgaron.');
+    l.est = si ? 'prepara' : 'perdida'; l.t = si ? ENVIO.prepara : 0; return { ok: true };
+  }
+  function pierdeLlamada(s) { // no contestar no castiga; quedar mal con un pedido aceptado, sí
+    const l = llamada(s); if (!l || l.est === 'camino') return no('No hay pedido que cancelar.');
+    const fallo = l.est === 'prepara'; l.est = 'perdida'; l.t = 0;
+    if (fallo) { cambiaRep(s, -2); recuerda(s, l.k, 'espero'); } return { ok: true, fallo };
+  }
+  function mandar(s, items) { // la venta se registra al salir: Wandy deja el dinero y lo cobra en la puerta
+    const l = llamada(s); if (!l || l.est !== 'prepara') return no('Ese pedido ya salió.');
+    const r = vender(s, { tx: s.tx + 1, cli: l.k, items, efectivo: total(items) }); if (!r.ok) return r;
+    l.rapido = l.t > ENVIO.prepara * .35 ? 1 : 0; l.est = 'camino'; l.t = ENVIO.viaje * (amigo(s, 'kelvin') ? .6 : 1); recuerda(s, l.k, 'bien'); return r;
+  }
+  function regresa(s) {
+    const l = llamada(s); if (!l || l.est !== 'camino') return no('Wandy no está de viaje.');
+    const propina = l.rapido ? entre(s, 1, 4) * 5 : 0, gana = ENVIO.cobra - ENVIO.wandy + propina;
+    l.est = 'hecho'; l.t = 0; s.caja += gana; s.hoy.envios += gana; if (l.rapido && !s.hoy.viajes) cambiaRep(s, 1); s.hoy.viajes++;
+    return { ok: true, gana, propina };
+  }
+
   function abrir(s) {
     if (s.fase !== 'preparar') return no('El colmado ya abrió.');
     s.fase = 'abierto'; return { ok: true };
@@ -243,8 +293,9 @@ const Reglas = (() => {
     const a = s.plan.apagon;
     if (!a || s.plan.danado || s.minuto < a.ini || a.dur <= aguante(s) || s.minuto - a.ini < aguante(s)) return 0;
     s.plan.danado = true;
-    const i = s.inv.leche, q = i.q; if (!q) return 0;
-    s.hoy.perdidas += saca(s, 'leche', q); return q;
+    let t = 0; // la leche se daña y el hielo se derrite
+    for (const id in PRODUCTOS) if (PRODUCTOS[id].dana && s.inv[id].q) { const q = s.inv[id].q; s.hoy.perdidas += saca(s, id, q); t += q; }
+    return t;
   }
 
   function cerrar(s) {
@@ -259,12 +310,13 @@ const Reglas = (() => {
   }
   function resumen(s) {
     const h = s.hoy, bruto = h.ventas - h.costo;
-    return { ...h, bruto, neto: bruto - h.gastos - h.perdidas, esperado: h.cajaInicio + h.cobrado + h.abonos + h.aporte + h.premio - h.compras - h.gastos - h.mejoras };
+    return { ...h, bruto, neto: bruto + h.envios - h.gastos - h.perdidas, esperado: h.cajaInicio + h.cobrado + h.abonos + h.aporte + h.premio + h.envios - h.compras - h.gastos - h.mejoras };
   }
   function nuevoDia(s) {
     if (s.fase !== 'cerrado') return no('Primero cierra el día.');
     s.dia++; s.minuto = BALANCE.abre; s.fase = 'preparar'; s.hoy = hoyVacio(); s.hoy.cajaInicio = s.caja;
     if (s.caja + valorInventario(s) < 400) { s.caja += 600; s.hoy.aporte = 600; } // nunca queda bloqueado
+    if (amigo(s, 'erik')) cambiaRep(s, 1);
     planear(s); return { ok: true };
   }
   const porReponer = s => Object.keys(PRODUCTOS).filter(id => s.inv[id].q < PRODUCTOS[id].ini * .35);
@@ -280,7 +332,12 @@ const Reglas = (() => {
   function completa(s) {
     if (!s || typeof s !== 'object' || !s.hoy) return s;
     if (s.lugar === undefined) s.lugar = [...LUGARES];
+    if (Array.isArray(s.lugar)) for (const id of LUGARES.slice(s.lugar.length)) if (!s.lugar.includes(id)) s.lugar.push(id); // productos nuevos, al final
+    if (s.inv && s.tuto) for (const id in PRODUCTOS) if (!s.inv[id]) { const p = PRODUCTOS[id]; s.inv[id] = { q: p.ini, v: p.ini * p.costo }; s.tuto.nuevos = 0; } // Víctor deja la primera tanda
     if (s.vecinos === undefined) s.vecinos = vecinosNuevos();
+    for (const k in CLIENTES) { if (!s.vecinos[k]) s.vecinos[k] = { a: 30, h: 0, u: '' }; if (s.fiados && !s.fiados[k]) s.fiados[k] = { saldo: 0, conf: CLIENTES[k].conf, pidio: 0, hist: [] }; }
+    if (s.deco === undefined) s.deco = decoNueva();
+    if (s.plan) { if (s.plan.llamadas === undefined) s.plan.llamadas = []; if (s.plan.lluvia === undefined) s.plan.lluvia = null; }
     if (s.meta === undefined) s.meta = null; // la primera meta llega al día siguiente
     for (const [k, v] of Object.entries(hoyVacio())) if (s.hoy[k] === undefined) s.hoy[k] = v;
     return s;
@@ -293,14 +350,16 @@ const Reglas = (() => {
       if (!entero(s.caja) || s.caja < 0 || !(s.rep >= 0 && s.rep <= 100) || !Number.isFinite(s.minuto) || !entero(s.semilla) || !entero(s.tx)) return false;
       for (const id in PRODUCTOS) { const i = s.inv[id]; if (!i || !entero(i.q) || i.q < 0 || !entero(i.v) || i.v < 0) return false; }
       for (const k in CLIENTES) { const f = s.fiados[k]; if (!f || !entero(f.saldo) || f.saldo < 0 || !Array.isArray(f.hist)) return false; }
-      if (!Array.isArray(s.lugar) || s.lugar.length !== LUGARES.length || new Set(s.lugar).size !== LUGARES.length || !s.lugar.every((id, i) => PRODUCTOS[id] && !!PRODUCTOS[id].frio === i >= 12)) return false;
+      if (!Array.isArray(s.lugar) || s.lugar.length !== LUGARES.length || new Set(s.lugar).size !== LUGARES.length || !s.lugar.every((id, i) => PRODUCTOS[id] && !!PRODUCTOS[id].frio === esFrio(i))) return false;
       for (const k in CLIENTES) { const v = s.vecinos[k]; if (!v || !(v.a >= 0 && v.a <= 100) || !entero(v.h) || v.h < 0 || v.h > 3) return false; }
       if (s.meta && !(entero(s.meta.n) && entero(s.meta.premio))) return false;
       if (!s.plan || !Array.isArray(s.plan.visitas) || !entero(s.plan.hechas)) return false;
       if (!s.plan.visitas.every(v => CLIENTES[v.k] && v.items.every(i => PRODUCTOS[i.id]))) return false;
+      if (!['pared', 'piso', 'letrero'].every(t => DECORA[t].op[s.deco[t]]) || !s.deco.tiene) return false;
+      if (!s.plan.llamadas.every(l => CLIENTES[l.k] && Number.isFinite(l.t) && l.items.every(i => PRODUCTOS[i.id]))) return false;
       return !!(s.hoy && s.mejoras && s.logros && s.tuto && Array.isArray(s.historial)) && resumen(s).esperado === s.caja;
     } catch { return false; }
   }
 
-  return { nueva, total, capacidad, valorInventario, porCobrar, equipos, patrimonio, cambiaRep, esQuincena, vender, abonar, pedirAbono, precioCompra, comprar, puedeMejora, comprarMejora, planear, abrir, siguienteVisita, sinLuz, aguante, revisaNevera, cerrar, resumen, nuevoDia, porReponer, avance, revisaMeta, amigo, recuerda, capitulo, alcanza, decide, mover, completa, valido, azar };
+  return { nueva, total, capacidad, valorInventario, porCobrar, equipos, patrimonio, cambiaRep, esQuincena, vender, abonar, pedirAbono, precioCompra, comprar, puedeMejora, comprarMejora, planear, abrir, siguienteVisita, sinLuz, aguante, revisaNevera, cerrar, resumen, nuevoDia, porReponer, avance, revisaMeta, amigo, recuerda, capitulo, alcanza, decide, tieneDeco, decorar, llueve, llamada, tocaLlamar, contesta, pierdeLlamada, mandar, regresa, mover, completa, valido, azar };
 })();

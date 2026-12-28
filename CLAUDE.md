@@ -8,9 +8,9 @@ Documento base: `Mi_Colmadito_RD_GDD.md` (en Descargas de la PC de Leilany; no e
 - Fase actual: C, desarrollo. Leilany lo autorizó el 2026-12-28 ("olvida figma inicia el desarrollo").
 - Repositorio autorizado: https://github.com/leilameca/colmado (público).
 - Sin permiso expreso de Leilany: no crear otros repositorios, publicar, desplegar, contratar servicios
-  ni agregar dependencias. Plan futuro: Firebase o Supabase, y Vercel.
+  ni agregar dependencias. Leilany pidió las cuentas opcionales el 2026-12-28; se eligió Supabase y Vercel ya publica.
 - 100 % gratuito: sin anuncios, compras, monedas premium ni bloqueos por pago.
-- Alcance: solo el MVP del GDD.
+- Alcance: el MVP del GDD, más lo que Leilany adelanta expresamente (delivery, lluvia y cuentas).
 - Arte original, humor respetuoso; la confianza de pago nunca se liga al aspecto de un personaje.
 - Dirección artística aprobada: `Direccion_Artistica_v1.md` y `arte/`. Pantallas de referencia: `prototipo/`.
 
@@ -24,11 +24,18 @@ Documento base: `Mi_Colmadito_RD_GDD.md` (en Descargas de la PC de Leilany; no e
 - Toda venta pasa por `Reglas.vender` con su número `tx`; no tocar caja ni inventario fuera de `reglas.js`.
 - Probar reglas: abrir `juego/pruebas/pruebas.html`. Jugar partidas reales: `node servidor-local.js` y
   `node juego/pruebas/jugar.js 1440x900 2 CARPETA` (celular: `390x844 ... movil`).
-## Ideas pendientes (de las diez propuestas el 2026-12-28)
+- `js/historias.js` capítulos de los vecinos; `DECORA` y `ENVIO` (en `datos.js`) decoración y delivery.
+- Dos pedidos a la vez: `act` es el del mostrador y `env` el de delivery; `cur()` da el que se ve en pantalla.
+- `js/nube.js` cuenta opcional y copia de la partida (`nube/supabase.sql`); `js/cuenta-config.js` vacío = sin cuentas. El guardado
+  del equipo manda y ante dos avances distintos se pregunta. Solo la clave pública va en el código. Probar: `node juego/pruebas/cuentas.js 1440x900 CARPETA 5181`.
+- Productos y clientes nuevos van al final de `PRODUCTOS` y `LUGARES`.
+- El barrio (motores, dominó, perro, lluvia) está en `Escena.vida` y `Escena.clima`. No cambia cuentas.
 
-Leilany aprobó la 1, la 3 y la 4 (cámara del celular, meta del día y vecinos con historia). Quedan pendientes, sin
-aprobar todavía: pedidos hablados, precios puestos por el jugador, decorar el colmado, más clientes y productos,
-ambiente del barrio con lluvia, resumen semanal y delivery (fase futura del GDD). Las historias están en `juego/js/historias.js`.
+## Ideas (de las diez propuestas el 2026-12-28)
+
+- Hechas: cámara del celular (1), meta del día (3), vecinos con historia (4), decorar (6), más clientes y productos (7), barrio vivo con lluvia (8) y delivery (10).
+- Leilany pidió la 6, la 8 y la 10 el 2026-12-28: con eso adelantó el delivery y la lluvia, que el GDD dejaba para después.
+- Pendientes, sin aprobar todavía: pedidos hablados, precios puestos por el jugador, resumen semanal.
 
 ## Skills del proyecto (`.claude/skills/`)
 

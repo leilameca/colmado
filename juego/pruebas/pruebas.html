@@ -20,7 +20,7 @@ prueba('Un abono sube la caja y no cuenta como venta', () => { const s = nueva()
 prueba('La compra no pasa de la caja ni de la capacidad', () => { const s = nueva(); s.caja = 100; igual(R.comprar(s, 'arroz', 1).ok, false); s.caja = 5000; igual(R.comprar(s, 'refresco', 1).ok, true); igual(R.comprar(s, 'refresco', 1).ok, false); igual(s.caja, 4736); });
 prueba('La oferta solo aplica desde dos lotes', () => { const s = nueva(); s.plan.oferta = 'pan'; igual(R.precioCompra(s, 'pan', 1).total, 100); igual(R.precioCompra(s, 'pan', 2).total, 176); });
 prueba('Las mejoras piden dinero, día y reputación', () => { const s = nueva(); igual(R.comprarMejora(s, 'inversor').ok, false); igual(R.comprarMejora(s, 'estante').ok, true); igual(R.comprarMejora(s, 'estante').ok, false); igual([s.caja, R.capacidad(s, 'aceite'), R.capacidad(s, 'leche')], [3500, 42, 16]); });
-prueba('El apagón daña la leche una sola vez', () => { const s = nueva(); s.fase = 'abierto'; s.plan.apagon = { ini: 800, dur: 200, fin: 1000 }; s.minuto = 900; igual(R.revisaNevera(s), 0); s.minuto = 921; igual(R.revisaNevera(s), 6); igual(s.hoy.perdidas, 330); igual(R.revisaNevera(s), 0); });
+prueba('El apagón daña la leche una sola vez', () => { const s = nueva(); s.fase = 'abierto'; s.plan.apagon = { ini: 800, dur: 200, fin: 1000 }; s.minuto = 900; igual(R.revisaNevera(s), 0); s.minuto = 921; igual(R.revisaNevera(s), 14); igual([s.inv.leche.q, s.inv.hielo.q, s.inv.queso.q], [0, 0, 6]); igual(s.hoy.perdidas, 490); igual(R.revisaNevera(s), 0); });
 prueba('Con inversor no se daña nada', () => { const s = nueva(); s.fase = 'abierto'; s.mejoras.inversor = 1; s.plan.apagon = { ini: 800, dur: 240, fin: 1040 }; s.minuto = 1039; igual(R.revisaNevera(s), 0); igual(s.inv.leche.q, 6); });
 prueba('El día se cierra una sola vez', () => { const s = nueva(); R.abrir(s); R.cerrar(s); const c = s.caja; igual(R.cerrar(s).ok, false); igual(s.caja, c); });
 prueba('Un guardado alterado se rechaza', () => { const s = nueva(); igual(R.valido(JSON.parse(JSON.stringify(s))), true); s.caja += 1; igual(R.valido(s), false); igual(R.valido(null), false); igual(R.valido({}), false); });
@@ -34,10 +34,18 @@ prueba('«Que nadie se canse» se decide al cerrar', () => { for (const c of [0,
 prueba('Los vecinos recuerdan el trato', () => { const s = nueva(); R.recuerda(s, 'jose', 'fio'); R.recuerda(s, 'camila', 'espero'); igual([s.vecinos.jose.a, s.vecinos.camila.a, s.vecinos.camila.u], [36, 22, 'espero']); });
 prueba('Todas las historias y opciones cuadran, una al día', () => { for (const k in HISTORIAS) for (const j of [0, 1]) { const s = nueva(); s.dia = 2; s.vecinos[k].a = 100; for (let c = 0; c < 3; c++) { const h = R.capitulo(s, k), i = Math.min(j, h.op.length - 1); igual(R.decide(s, k, i).ok, true, k + c); igual(R.valido(s), true, k + c); igual(R.capitulo(s, k), null); s.hoy.cuento = 0; } igual([R.amigo(s, k), R.capitulo(s, k)], [1, null]); } });
 prueba('No se regala lo que no hay', () => { const s = nueva(); s.dia = 2; s.vecinos.milagros = { a: 100, h: 1, u: '' }; s.inv.cafe = { q: 0, v: 0 }; igual(R.decide(s, 'milagros', 0).ok, false); igual(s.vecinos.milagros.h, 1); });
+prueba('Decorar cobra una vez, se cambia gratis y no toca las ventas', () => { const s = nueva(); igual(R.decorar(s, 'pared', 'coral').nuevo, true); igual([s.caja, s.deco.pared, s.rep], [4700, 'coral', 71]); R.decorar(s, 'pared', 'menta'); R.decorar(s, 'pared', 'coral'); igual([s.caja, s.rep, s.hoy.ventas], [4700, 71, 0]); R.decorar(s, 'extra', 'radio'); igual(s.deco.radio, 1); R.decorar(s, 'extra', 'radio'); igual([s.deco.radio, s.caja], [0, 4250]); igual(R.valido(s), true); s.caja = 10; igual(R.decorar(s, 'piso', 'barro').ok, false); igual(R.decorar(s, 'pared', 'nada').ok, false); });
+const conLlamada = () => { const s = nueva(); s.dia = 2; s.plan.llamadas = [{ m: 500, k: 'maritza', items: [{ id: 'arroz', q: 2 }], est: 'espera', t: 0 }]; R.abrir(s); s.minuto = 510; return s; };
+prueba('Un delivery cobra la venta una vez y el envío al volver', () => { const s = conLlamada(); igual(R.tocaLlamar(s, ['maritza']), null); igual(R.tocaLlamar(s).k, 'maritza'); igual(R.tocaLlamar(s), null); igual(R.mandar(s, [{ id: 'arroz', q: 2 }]).ok, false); R.contesta(s, 1); igual(R.regresa(s).ok, false); igual(R.mandar(s, [{ id: 'arroz', q: 2 }]).ok, true); igual(R.mandar(s, [{ id: 'arroz', q: 2 }]).ok, false); igual([s.caja, s.inv.arroz.q, s.hoy.ventas], [5070, 38, 70]); const r = R.regresa(s); igual(r.propina >= 5 && r.gana === 15 + r.propina, true); igual(R.regresa(s).ok, false); igual([s.caja, s.hoy.ventas], [5070 + r.gana, 70]); igual(R.valido(s), true); });
+prueba('No contestar no castiga; fallar un pedido aceptado sí', () => { let s = conLlamada(); R.tocaLlamar(s); R.pierdeLlamada(s); igual([s.rep, R.llamada(s)], [70, undefined]); s = conLlamada(); R.tocaLlamar(s); R.contesta(s, 1); R.pierdeLlamada(s); igual([s.rep, s.vecinos.maritza.u, s.caja], [68, 'espero', 5000]); igual(R.valido(s), true); });
+prueba('Un delivery sin mercancía no sale ni cobra', () => { const s = conLlamada(); R.tocaLlamar(s); R.contesta(s, 1); s.inv.arroz = { q: 1, v: 25 }; igual(R.mandar(s, [{ id: 'arroz', q: 2 }]).ok, false); igual([s.caja, R.llamada(s).est], [5000, 'prepara']); });
+prueba('Una partida publicada gana decoración y teléfono sin perder nada', () => { const s = nueva(), a = JSON.parse(JSON.stringify(s)); delete a.deco; delete a.plan.llamadas; delete a.plan.lluvia; delete a.hoy.envios; delete a.hoy.viajes; igual(R.valido(a), false); R.completa(a); igual(R.valido(a), true); igual([a.caja, a.inv, a.fiados, a.vecinos], [s.caja, s.inv, s.fiados, s.vecinos]); R.abrir(a); R.cerrar(a); R.nuevoDia(a); igual(a.plan.llamadas.length > 0, true); });
+prueba('Una partida publicada recibe productos y clientes nuevos sin perder lo suyo', () => { for (const cambio of [0, 1]) { const s = nueva(); if (cambio) R.mover(s, 'jabon', 'arroz'); const a = JSON.parse(JSON.stringify(s)), mios = a.lugar.slice(0, 15); a.lugar = mios.slice(); for (const id of ['queso', 'hielo', 'sazon', 'mentas']) delete a.inv[id]; for (const k of ['kelvin', 'lucia', 'erik']) { delete a.fiados[k]; delete a.vecinos[k]; } a.inv.arroz.q = 3; a.inv.arroz.v = 75; igual(R.valido(a), false); R.completa(a); igual(R.valido(a), true); igual(a.lugar.slice(0, 15), mios); igual([a.caja, a.inv.arroz.q, a.inv.queso.q, a.fiados.kelvin.saldo, a.tuto.nuevos], [s.caja, 3, 6, 0, 0]); const c = JSON.stringify(a); igual(JSON.stringify(R.completa(a)), c); } });
+prueba('Erik no llama por teléfono ni pide fiado', () => { for (let n = 1; n < 60; n++) { const s = nueva(n); R.abrir(s); R.cerrar(s); R.nuevoDia(s); igual(s.plan.llamadas.some(l => l.k === 'erik'), false); igual(s.plan.visitas.some(v => v.k === 'erik' && v.modo === 'fiado'), false); } });
 prueba('Lugares repetidos se rechazan', () => { const s = nueva(); s.lugar[0] = 'aceite'; igual(R.valido(s), false); });
 
 // Simulación: muchas partidas con decisiones al azar; las cuentas deben cuadrar siempre.
-const medias = {}; let metas = 0, cuentos = 0;
+const medias = {}; let metas = 0, cuentos = 0, viajes = 0, lluvias = 0, envios = 0;
 prueba('200 partidas de 15 días: todo cuadra y nadie queda bloqueado', () => {
   for (let n = 1; n <= 200; n++) {
     const s = nueva(n * 97), listo = n % 2; // la mitad juega con cuidado
@@ -55,13 +63,19 @@ prueba('200 partidas de 15 días: todo cuadra y nadie queda bloqueado', () => {
         R.recuerda(s, v.k, fia ? 'parte' : 'bien'); R.siguienteVisita(s, 'atendido'); metas += !!R.revisaMeta(s); const cap = R.capitulo(s, v.k); if (cap) { let i = n % cap.op.length; if (!R.alcanza(s, cap.op[i])) i = cap.op.length - 1; if (R.decide(s, v.k, i).ok) cuentos++; }
         if (!R.valido(s)) throw Error(`cuentas descuadradas, partida ${n}, día ${s.dia}`);
       }
+      s.minuto = 1200; for (let l; (l = R.tocaLlamar(s));) { // la mitad contesta siempre; la otra a veces falla
+        if (!listo && R.azar(s) < .4) { if (R.azar(s) < .5) R.contesta(s, 1); R.pierdeLlamada(s); continue; }
+        R.contesta(s, 1); const items = l.items.filter(i => i.q <= s.inv[i.id].q); if (!items.length) { R.pierdeLlamada(s); continue; }
+        igual(R.mandar(s, items).ok, true, 'delivery'); if (!R.valido(s)) throw Error('delivery descuadrado'); envios += R.regresa(s).gana; viajes++; metas += !!R.revisaMeta(s);
+      }
+      if (s.plan.lluvia) lluvias++; if (listo && d % 4 === 2) { const t = ['pared', 'piso', 'letrero', 'extra'][n % 4], o = Object.keys(DECORA[t].op)[d % 3]; if (s.caja > 2500) R.decorar(s, t, o); }
       metas += !!R.cerrar(s).premioAhora; if (!R.valido(s)) throw Error('cierre descuadrado');
       const k = (listo ? 'cuidadoso' : 'descuidado') + ' día ' + s.dia; (medias[k] = medias[k] || []).push([s.hoy.ventas, R.resumen(s).neto, s.caja, Object.keys(s.mejoras).length, s.hoy.atendidos]);
       R.nuevoDia(s); if (!R.valido(s)) throw Error('día nuevo descuadrado');
     }
   }
 });
-out.push('', `Metas cumplidas: ${(metas / 30).toFixed(0)} % · historias por partida: ${cuentos / 200}`, 'Balance medio (ventas, ganancia, caja, mejoras, clientes):');
+out.push('', `Metas cumplidas: ${(metas / 30).toFixed(0)} % · historias por partida: ${cuentos / 200} · deliverys por día: ${(viajes / 3000).toFixed(1)}, dejan RD$${Math.round(envios / viajes)} c/u · días con lluvia: ${(lluvias / 30).toFixed(0)} %`, 'Balance medio (ventas, ganancia, caja, mejoras, clientes):');
 for (const k in medias) if (/día (1|3|5|10|15)$/.test(k)) out.push('  ' + k + ': ' + medias[k][0].map((_, i) => Math.round(medias[k].reduce((a, x) => a + x[i], 0) / medias[k].length * 10) / 10).join(' · '));
 document.getElementById('r').textContent = (fallos ? `FALLAN ${fallos}` : 'TODO BIEN') + `\n\n` + out.join('\n');
 document.getElementById('r').className = fallos ? 'no' : '';

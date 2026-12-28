@@ -17,6 +17,7 @@ const Escena = (() => {
   function avatar(s) {
     const b = PJ[s.avatar];
     PJ.yo = { ...b, skin: s.piel || b.skin, top: s.camisa || b.top };
+    DECO = s.deco || { pared: 'menta', piso: 'mosaico', letrero: 'verde' };
     LETRERO = (s.nombre || 'Mi Colmadito').toUpperCase().replace(/[<>&"]/g, '');
   }
 
@@ -72,6 +73,24 @@ const Escena = (() => {
       '<g pointer-events="none">' + (n2 ? vidrio(5, medio) + tira(medio - 8) : '') + g('puerta_cerrada', vidrio(medio, L - 5) + tira(medio + 5)) + '</g>') +
       `<g id="puerta_abierta" pointer-events="none" style="display:none">${fy(y + .02, w, zt, rc(0, t0 - 4, hoja * 100, alto - t0 + 4, 3, '#CFE9EF', `fill-opacity=".72" stroke="${n2 ? '#377490' : '#AEBDB8'}" stroke-width="4"`) + rc(hoja * 100 - 10, alto * .42, 4, 34, 2, '#7D8B88') + pa(`M10 ${t0 + 6} H34 L10 ${t0 + 70}Z`, '#fff', 'opacity=".55"'))}</g>`);
   }
+  // Congelador de tapa de vidrio, a la derecha del mostrador.
+  function congelador(s) {
+    const x = 5.08, y = 2.45, w = .78, d = 1.3, h = .74; let t = '';
+    for (const i of [0, 1]) { const id = s.lugar[15 + i], v = visibles(s.inv[id].q, PRODUCTOS[id].ini, 4); let u = ''; for (let j = 0; j < v; j++) u += pr(id, x + .24 + (j % 2) * .3, y + .2 + i * .6 + (j > 1 ? .2 : 0), h - .1, .3);
+      t += toca(id, u + poly([P(x, y + i * .65, h), P(x + w, y + i * .65, h), P(x + w, y + .65 + i * .65, h), P(x, y + .65 + i * .65, h)], '#fff', 'opacity="0"')); }
+    return g('Congelador', sh(x, y, w + .12, d + .1) + box(x, y, .05, w, d, h, '#EDF3F2', { t: '#BFDCE6' }) + fy(y + d, x, h, rc(6, 10, 66, 16, 3, C.azul) + T(39, 23, 13, 'BIEN FRÍO', { a: 'middle', w: 900, f: '#fff' }) + rc(8, 52, 62, 4, 2, '#A9BDC2') + rc(8, 59, 62, 4, 2, '#A9BDC2')) + t +
+      '<g pointer-events="none">' + poly([P(x + .03, y + .03, h + .24), P(x + w - .03, y + .03, h + .24), P(x + w - .03, y + d - .03, h + .16), P(x + .03, y + d - .03, h + .16)], '#DFF4F7', 'fill-opacity=".28" stroke="#fff" stroke-width="3" stroke-linejoin="round"') + '</g>');
+  }
+  // Exhibidor de dos tramos junto a la pared izquierda.
+  function exhibidor(s) {
+    const x = .08, y = 2.78, w = .5, d = .72; let r = sh(x, y, w + .1, d + .08) + box(x, y, 0, w, d, .1, C.verde);
+    for (const i of [0, 1]) { // tramo de abajo y tramo de arriba
+      const id = s.lugar[18 - i], z = .1 + i * .58, v = visibles(s.inv[id].q, PRODUCTOS[id].ini, 3); let t = '';
+      for (let u = 0; u < v; u++) t += pr(id, x + .3, y + .14 + u * .22, z + .06, .36);
+      r += box(x, y, z, w, d, .06, C.ama) + box(x, y, z + .06, .05, d, .52, dk(C.verde, .1)) + toca(id, t + poly([P(x + w, y, z), P(x + w, y + d, z), P(x + w, y + d, z + .55), P(x + w, y, z + .55)], '#fff', 'opacity="0"'));
+    }
+    return g('Exhibidor', r + box(x, y, 1.26, w * .5, d, .06, C.verde));
+  }
   const SOLOS = { huevo: 1, pan: 1, platano: 1, arroz: 1, habichuelas: 1, azucar: 1 };
   function suelto(s, id, x, y, z, mostrador) { // piso, caja de cartón o mostrador
     const q = s.inv[id].q, p = P(x, y, z); let t = '';
@@ -83,13 +102,13 @@ const Escena = (() => {
 
   // Redibuja el local solo cuando cambia algo que se ve.
   function local(s, noche) {
-    const f = JSON.stringify([Object.values(s.inv).map(i => i.q), s.lugar, s.mejoras, noche, s.avatar, s.piel, s.camisa]);
+    const f = JSON.stringify([Object.values(s.inv).map(i => i.q), s.lugar, s.mejoras, noche, s.avatar, s.piel, s.camisa, s.deco, s.vecinos.milagros.h > 2]);
     if (f === firma && modo === 'local') return;
     firma = f; modo = 'local'; avatar(s); est = s;
     const pz = (base, x, y, z) => { const i = LUGARES.indexOf(base); return suelto(s, s.lugar[i], x, y, z, i >= 10); };
     $('fondo').innerHTML = vecindario() + interior({
-      cli: null, fila: [], dep: 1, noche, n2: s.mejoras.nevera, inv: s.mejoras.inversor, est2: s.mejoras.estante, sinref: 1, pz,
-      nevera: () => nevera(s), estante: () => estante(s), estante2: () => estante2(s)
+      cli: null, fila: [], dep: 1, noche, n2: s.mejoras.nevera, inv: s.mejoras.inversor, est2: s.mejoras.estante, sinref: 1, pz, fello: s.vecinos.milagros.h > 2,
+      nevera: () => nevera(s), estante: () => estante(s), estante2: () => estante2(s), exhibidor: () => exhibidor(s), congelador: () => congelador(s)
     }) + mata(7, 5.8, 1.2) + poste(-1.6, 6.6, 4.4);
     dep.f = ''; pintaDep(); refrescaDefs();
   }
@@ -102,8 +121,10 @@ const Escena = (() => {
     if (i < 6) return [i % 2 ? 3.4 : 1.95, .95];
     if (i < 10) return n ? [4.15, [1.45, 1.6, 2, 2.1][i - 6]] : [[4.5, 5.3, 4.95, 5.5][i - 6], 1.6];
     if (i < 12) return i === 10 ? [1.5, 2.3] : [4.15, 2.3];
-    return [1.3, 1.75];
+    if (i < 15) return [1.3, 1.75];
+    return i < 17 ? [5.45, 2.1] : [.88, 2.35];
   }
+  const enNevera = id => { const i = est.lugar.indexOf(id); return i >= 12 && i < 15; };
   function puerta(abierta) { const a = $('puerta_abierta'), c = $('puerta_cerrada'); if (a) { a.style.display = abierta ? '' : 'none'; c.style.display = abierta ? 'none' : ''; } }
   function pintaDep() {
     const e = $('dep'); if (!e) return;
@@ -115,10 +136,12 @@ const Escena = (() => {
       e.innerHTML = dep.dir < 0 ? `<g transform="scale(-1 1)">${s}</g>` : s; refrescaDefs();
     }
     const p = P(dep.x, dep.y); e.setAttribute('transform', `translate(${f1(p[0])} ${f1(p[1] - (anda ? 2 : 0))}) scale(.86)`);
-    puerta(dep.espera > 0 && !!PRODUCTOS[dep.tareas[0].id].frio);
+    puerta(dep.espera > 0 && enNevera(dep.tareas[0].id));
   }
-  const busca = (id, alTraer) => { vuelve = !lateral(); dep.tareas.push({ id, alTraer }); };
-  function suelta(yaEnCasa) { dep.tareas = []; dep.lleva = []; dep.espera = 0; if (yaEnCasa) { [dep.x, dep.y] = CASA; dep.dir = -1; dep.anda = false; } pintaDep(); }
+  const busca = (id, alTraer, de) => { vuelve = !lateral(); dep.tareas.push({ id, alTraer, de }); };
+  function suelta(yaEnCasa, de) { // de = solo lo que se buscaba para ese pedido
+    const queda = t => de && t.de !== de, va = dep.tareas[0];
+    dep.tareas = dep.tareas.filter(queda); dep.lleva = dep.lleva.filter(queda); if (dep.tareas[0] !== va) dep.espera = 0; if (yaEnCasa) { [dep.x, dep.y] = CASA; dep.dir = -1; dep.anda = false; } pintaDep(); }
   function trabaja(dt, calma) {
     if (calma && dep.tareas.length) { const l = dep.tareas; suelta(true); for (const t of l) t.alTraer(); return; } // sin movimiento: al momento
     if (dep.espera > 0) { dep.espera -= dt; if (dep.espera <= 0) { dep.espera = 0; dep.lleva.push(dep.tareas.shift()); } return pintaDep(); }
@@ -126,13 +149,13 @@ const Escena = (() => {
     if (d > v) { dep.x += dx / d * v; dep.y += dy / d * v; dep.anda = true; dep.reloj += dt; dep.dir = dx - dy < 0 ? -1 : 1; return pintaDep(); }
     if (!d && !dep.anda && !dep.tareas.length && !dep.lleva.length) return;
     dep.x = tx; dep.y = ty; dep.anda = false;
-    if (dep.tareas.length) { dep.espera = .35; dep.dir = PRODUCTOS[dep.tareas[0].id].frio ? -1 : 1; } else { const l = dep.lleva; dep.lleva = []; dep.dir = -1; for (const t of l) t.alTraer(); }
+    if (dep.tareas.length) { dep.espera = .35; dep.dir = enNevera(dep.tareas[0].id) || est.lugar.indexOf(dep.tareas[0].id) > 16 ? -1 : 1; } else { const l = dep.lleva; dep.lleva = []; dep.dir = -1; for (const t of l) t.alTraer(); }
     pintaDep();
   }
   const vecindario = () => casa(-4.4, -.6, 2.9, 2.5, 2.4, '#E9A06B', '#B9C2C0') + casa(-4.4, 2.6, 2.9, 2.2, 2.3, '#7FA9C9', '#C97B5C') + casa(1, -4.6, 2.8, 3, 2.4, '#D98A9A', '#B9C2C0') + casa(4.4, -4.2, 3, 2.8, 2.6, '#E8C766', '#C97B5C') + casa(7.6, -1.2, 2.8, 2.8, 2.3, '#8FBF92', '#B9C2C0') + casa(7.6, 2.2, 2.6, 2.4, 2.4, '#C9A2CF', '#C97B5C');
   function calle(s) {
     avatar(s); modo = 'calle'; firma = '';
-    $('gente').innerHTML = '';
+    $('gente').innerHTML = $('vida').innerHTML = $('trafico').innerHTML = ''; vid.f = ''; vid.motos = []; vid.w.el = null;
     $('fondo').innerHTML = poly([P(-14, 6.9), P(18, 6.9), P(18, 10), P(-14, 10)], '#6D6A75') + poly([P(-14, 8.4), P(18, 8.4), P(18, 8.5), P(-14, 8.5)], '#E8D9A8', 'opacity=".5"') + box(-14, 5.05, -.12, 32, 1.85, .1, '#C9BDA9') + vecindario() + fachada();
     refrescaDefs();
   }
@@ -194,8 +217,8 @@ const Escena = (() => {
   /* ---------- clientes ---------- */
   function pintaCliente(c) {
     if (!c.el) { c.el = document.createElementNS('http://www.w3.org/2000/svg', 'g'); c.el.dataset.cli = c.k; $('gente').appendChild(c.el); }
-    const ps = c.anda ? (c.paso ? 'anda' : 'idle') : c.pose || 'idle', f = ps + c.ex + (c.anda && c.sale);
-    if (c.f !== f) { c.f = f; const s = ch(PJ[c.k], { pose: ps, ex: c.ex }); c.el.innerHTML = c.anda && c.sale && c.k !== 'ramon' ? `<g transform="scale(-1 1)">${s}</g>` : s; refrescaDefs(); }
+    const moja = lloviendo && c.y > 5.2, ps = c.anda ? (c.paso ? 'anda' : 'idle') : c.pose || 'idle', f = ps + c.ex + (c.anda && c.sale) + moja;
+    if (c.f !== f) { c.f = f; const s = ch(PJ[c.k], { pose: ps, ex: c.ex }) + (moja ? paraguas(SOMBRILLAS[Object.keys(CLIENTES).indexOf(c.k)]) : ''); c.el.innerHTML = c.anda && c.sale && c.k !== 'ramon' ? `<g transform="scale(-1 1)">${s}</g>` : s; refrescaDefs(); }
     const p = P(c.x, c.y); c.el.setAttribute('transform', `translate(${f1(p[0])} ${f1(p[1] - (c.anda && c.paso ? 2 : 0))}) scale(.86)`);
   }
   function mueve(gente, dt, calma) {
@@ -210,8 +233,66 @@ const Escena = (() => {
   const quita = c => { if (c.el) c.el.remove(); c.el = null; };
   function luz(minuto, sinLuz) {
     const t = Math.max(0, Math.min(1, (minuto - 1050) / 150));
-    $('noche').style.opacity = sinLuz ? .58 : t * .34;
+    $('noche').style.opacity = sinLuz ? .58 : Math.max(t * .34, lloviendo ? .17 : 0);
     $('mundo').classList.toggle('oscuro', sinLuz || t > .5);
   }
-  return { camara, panelEn, mira, busca, suelta, trabaja, producto, retrato, figura, icono, logotipo, pieza, local, calle, encuadra, acerca, controles, mueve, quita, luz, lateral, refrescaDefs };
+  /* ---------- el barrio: motores, dominó, perro y lluvia ---------- */
+  const SOMBRILLAS = ['#8E4B78', '#2F5F8F', '#D85C3D', '#5F7F4C', '#F4C34F', '#E9842B', '#E88BA5', '#2F9C95'], NS = 'http://www.w3.org/2000/svg';
+  const vid = { f: '', prox: 4, golpe: 3, quien: 0, alza: 0, perro: 0, motos: [], w: { x: 1.5, el: null, f: '' } };
+  let lloviendo = false, fuerza = 0; const gotas = [];
+  function ponMotor(m, y, color, quien, dir, caja) {
+    if (!m.el) { m.el = document.createElementNS(NS, 'g'); m.f = ''; $('trafico').append(m.el); }
+    if (m.f !== dir) { m.f = dir; m.el.innerHTML = motor(color, quien, dir, caja); refrescaDefs(); }
+    const p = P(m.x, y); m.el.setAttribute('transform', `translate(${f1(p[0])} ${f1(p[1])})`);
+  }
+  // Mueve lo que pasa afuera y devuelve los sonidos que tocan.
+  function vida(dt, o) {
+    const suena = []; if (modo !== 'local') return suena;
+    if (lloviendo !== o.lluvia) lloviendo = o.lluvia;
+    const juegan = o.minuto >= 840 && o.minuto < 1230 && !o.lluvia; // el dominó es de la tarde
+    if (vid.perro > 0) vid.perro -= dt;
+    if (juegan && !o.calma) {
+      vid.golpe -= dt; if (vid.golpe <= 0) { if (vid.alza) { vid.alza = 0; vid.golpe = 3 + Math.random() * 5; vid.quien = 1 - vid.quien; suena.push('domino'); } else { vid.alza = 1; vid.golpe = .4; } }
+    }
+    const f = [juegan, juegan && vid.alza && vid.quien + 1, o.lluvia, vid.perro > 0].join();
+    if (vid.f !== f) {
+      vid.f = f; const p = o.lluvia ? P(1.4, 4.5) : P(2.0, 5.42), pose = i => ({ pose: vid.alza && vid.quien === i ? 'golpea' : 'sienta', ex: vid.quien === i ? 'feliz' : 'normal' });
+      $('vida').innerHTML = (o.lluvia ? charco(1, 7.6, 1.2) + charco(4.6, 7.4, 1) + charco(6.4, 6.3, .7) + charco(-1.4, 6.2, .8) : '') + at(p[0], p[1], .8, perro(vid.perro > 0)) + (juegan ? pj('domi1', 4.73, 5.5, pose(0)) + mesaDomino() + pj('domi2', 5.75, 6.08, { ...pose(1), m: 1 }) : '');
+      refrescaDefs();
+    }
+    if (!o.calma) {
+      vid.prox -= dt * (o.lluvia ? .5 : 1);
+      if (vid.prox <= 0) { vid.prox = 9 + Math.random() * 12; const d = Math.random() < .5 ? 1 : -1; vid.motos.push({ x: d > 0 ? -9 : 17, d, q: 'moto' + (1 + (Math.random() * 2 | 0)), c: [C.rojo, C.azul, '#4A4F5C'][Math.random() * 3 | 0] }); suena.push('motor'); }
+    }
+    vid.motos = vid.motos.filter(m => { m.x += m.d * 5.5 * dt; if (m.x < -10 || m.x > 18 || o.calma) { if (m.el) m.el.remove(); return false; } ponMotor(m, m.d > 0 ? 9 : 8.2, m.c, m.q, m.d); return true; });
+    // Wandy espera junto a la acera, sale con el pedido y vuelve
+    const w = vid.w, meta = o.fuera ? 16 : 1.5;
+    if (!o.wandy) { if (w.el) { w.el.remove(); w.el = null; } w.x = 1.5; }
+    else if (!w.el || w.x !== meta || w.f !== 1) {
+      if (o.fuera && w.x === 1.5) suena.push('motor');
+      const d = meta - w.x, v = 5.5 * dt; w.x = o.calma || Math.abs(d) <= v ? meta : w.x + Math.sign(d) * v;
+      ponMotor(w, 6.75 + .95 * Math.min(1, (w.x - 1.5) / 1.5), C.ama, 'wandy', w.x === meta || d > 0 ? 1 : -1, 1);
+    }
+    const tel = $('Telefono'); if (tel) tel.classList.toggle('suena', !!o.telefono);
+    return suena;
+  }
+  const acaricia = () => { vid.perro = 2.5; };
+  // La lluvia va en su propio lienzo y no cae dentro del colmado.
+  function clima(dt, llueve, calma) {
+    const cv = $('clima'); fuerza += ((llueve ? 1 : 0) - fuerza) * Math.min(1, dt * 1.5);
+    if (modo !== 'local' || (fuerza < .02 && !llueve)) { fuerza = 0; if (!cv.hidden) cv.hidden = true; return; }
+    const W = innerWidth, H = innerHeight, c = cv.getContext('2d'), k = cam.k * zoom, n = Math.min(240, Math.round(W * H / 4200)); cv.hidden = false;
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; gotas.length = 0; }
+    while (gotas.length < n) gotas.push({ x: Math.random() * W * 1.2, y: Math.random() * H, fin: H * (.2 + Math.random() * .85), l: 12 + Math.random() * 14 });
+    c.clearRect(0, 0, W, H); c.save(); c.beginPath(); c.rect(0, 0, W, H);
+    [[0, 5, 0], [0, 5, 2.98], [0, 0, 2.98], [6.1, 0, 2.98], [6.1, 0, .32], [6.1, 5.1, .32], [6.1, 5.1, 0]].forEach((q, i) => { const p = P(...q); c[i ? 'lineTo' : 'moveTo'](p[0] * k + cam.x + panX, p[1] * k + cam.y + panY); }); c.closePath(); c.clip('evenodd');
+    c.globalAlpha = fuerza * .75; c.strokeStyle = '#EAF4F8'; c.lineWidth = 1.6; c.beginPath();
+    for (const g of gotas) {
+      if (!calma) { g.y += 900 * dt; g.x -= 160 * dt; }
+      if (g.y > g.fin) { c.moveTo(g.x + 5, g.fin); c.ellipse(g.x, g.fin, 5, 2, 0, 0, 6.3); g.y = -30 - Math.random() * 120; g.x = Math.random() * W * 1.2; g.fin = H * (.2 + Math.random() * .85); }
+      else { c.moveTo(g.x, g.y); c.lineTo(g.x + g.l * .18, g.y - g.l); }
+    }
+    c.stroke(); c.restore();
+  }
+  return { vida, clima, acaricia, camara, panelEn, mira, busca, suelta, trabaja, producto, retrato, figura, icono, logotipo, pieza, local, calle, encuadra, acerca, controles, mueve, quita, luz, lateral, refrescaDefs };
 })();
