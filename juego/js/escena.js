@@ -152,7 +152,9 @@ const Escena = (() => {
     if (dep.tareas.length) { dep.espera = .35; dep.dir = enNevera(dep.tareas[0].id) || est.lugar.indexOf(dep.tareas[0].id) > 16 ? -1 : 1; } else { const l = dep.lleva; dep.lleva = []; dep.dir = -1; for (const t of l) t.alTraer(); }
     pintaDep();
   }
-  const vecindario = () => casa(-4.4, -.6, 2.9, 2.5, 2.4, '#E9A06B', '#B9C2C0') + casa(-4.4, 2.6, 2.9, 2.2, 2.3, '#7FA9C9', '#C97B5C') + casa(1, -4.6, 2.8, 3, 2.4, '#D98A9A', '#B9C2C0') + casa(4.4, -4.2, 3, 2.8, 2.6, '#E8C766', '#C97B5C') + casa(7.6, -1.2, 2.8, 2.8, 2.3, '#8FBF92', '#B9C2C0') + casa(7.6, 2.2, 2.6, 2.4, 2.4, '#C9A2CF', '#C97B5C');
+  // Todo pisa el mismo suelo. Las casas de la derecha van donde x − (y + fondo) > 6,4: así ni tapan el colmado ni quedan debajo.
+  const solar = (x, y, w, d) => poly([P(x - .3, y - .3), P(x + w + .5, y - .3), P(x + w + .5, y + d + .4), P(x - .3, y + d + .4)], '#A9A078', 'opacity=".55"');
+  const vecindario = () => poly([P(-14, -14), P(18, -14), P(18, 5.1), P(-14, 5.1)], '#CFC9A0') + [[-4.4, -.6, 2.9, 2.5], [-4.4, 2.6, 2.9, 2.2], [1, -4.6, 2.8, 3], [4.4, -4.2, 3, 2.8], [8.2, -1.2, 2.8, 2.8], [11.2, 2.2, 2.6, 2.4]].map(c => solar(...c)).join('') + casa(-4.4, -.6, 2.9, 2.5, 2.4, '#E9A06B', '#B9C2C0') + casa(-4.4, 2.6, 2.9, 2.2, 2.3, '#7FA9C9', '#C97B5C') + casa(1, -4.6, 2.8, 3, 2.4, '#D98A9A', '#B9C2C0') + casa(4.4, -4.2, 3, 2.8, 2.6, '#E8C766', '#C97B5C') + casa(8.2, -1.2, 2.8, 2.8, 2.3, '#8FBF92', '#B9C2C0') + casa(11.2, 2.2, 2.6, 2.4, 2.4, '#C9A2CF', '#C97B5C');
   function calle(s) {
     avatar(s); modo = 'calle'; firma = '';
     $('gente').innerHTML = $('vida').innerHTML = $('trafico').innerHTML = ''; vid.f = ''; vid.motos = []; vid.w.el = null;
@@ -168,6 +170,10 @@ const Escena = (() => {
     let k = lado ? Math.min(ancho / 880, alto / 650) : Math.max(w / 527, .6);
     if (enCalle) k = lado ? Math.min(ancho / 950, h / 780) : w / 640;
     base = { k, x: enCalle && lado ? w - ancho / 2 - 10 : ancho * (lado ? .5 : .525), y: enCalle ? (lado ? h * .45 : 330 * k + 130) : lado ? 66 + 236 * k + Math.max(0, (alto - 610 * k) / 2) : 70 + 236 * k };
+    if (enCalle && !lado) { // en el celular, el colmado entero cabe encima del panel, con la acera a la vista
+      const libre = $('panel').getBoundingClientRect().top - 8, z = Math.max(.36, Math.min(w / 740, libre / 712));
+      base = { k: z, x: w / 2 - 20 * z, y: libre - 438 * z };
+    }
     cam = objetivo(); aplica();
   }
   // En vertical el local no cabe: la cámara sigue a quien atiende y a lo que toca buscar.
