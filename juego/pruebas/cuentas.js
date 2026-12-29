@@ -6,17 +6,19 @@ const [tam, carpeta, puerto = 5181, movil] = process.argv.slice(2), [W, H] = tam
 fs.mkdirSync(carpeta, { recursive: true });
 
 /* ---------- Supabase de mentira ---------- */
-const N = { gente: {}, filas: {}, llaves: {}, vuelve: {}, caida: false, pierde: false, dura: 3600, sube: 0, mal: [] }; let serie = 0;
+const N = { gente: {}, filas: {}, llaves: {}, vuelve: {}, caida: false, pierde: false, dura: 3600, sube: 0, mal: [], correos: [] }; let serie = 0;
 const da = u => { const at = 'at' + ++serie, rt = 'rt' + serie; N.llaves[at] = { id: u.id, fin: Date.now() + N.dura * 1000 }; N.vuelve[rt] = u.id; return { access_token: at, refresh_token: rt, token_type: 'bearer', expires_in: N.dura, user: { id: u.id, email: u.email } }; };
 const porId = id => Object.values(N.gente).find(u => u.id === id);
 function api(q, u, c) {
   const p = u.pathname, no = (e, error_code) => [e, { code: e, error_code, msg: error_code }];
   if (q.headers.apikey !== 'sb_publishable_prueba') { N.mal.push('sin apikey ' + p); return no(401, 'no_api_key'); }
-  if (q.method !== (p === '/rest/v1/partidas' ? 'GET' : 'POST')) { N.mal.push(q.method + ' ' + p); return no(400, 'PGRST102'); } // como el verdadero
+  if (q.method !== (p === '/rest/v1/partidas' ? 'GET' : p === '/auth/v1/user' ? (c.password ? 'PUT' : 'GET') : 'POST')) { N.mal.push(q.method + ' ' + p); return no(400, 'PGRST102'); } // como el verdadero
   if (p === '/auth/v1/signup') { if (N.gente[c.email]) return no(422, 'user_already_exists'); if (c.password.length < 6) return no(422, 'weak_password'); return [200, da(N.gente[c.email] = { id: 'u' + ++serie, email: c.email, clave: c.password })]; }
   if (p === '/auth/v1/token' && u.searchParams.get('grant_type') === 'password') { const g = N.gente[c.email]; return g && g.clave === c.password ? [200, da(g)] : no(400, 'invalid_credentials'); }
   if (p === '/auth/v1/token') { const id = N.vuelve[c.refresh_token]; delete N.vuelve[c.refresh_token]; return id && porId(id) ? [200, da(porId(id))] : no(400, 'refresh_token_not_found'); }
+  if (p === '/auth/v1/recover') { if (N.gente[c.email]) N.correos.push({ a: c.email, vuelve: u.searchParams.get('redirect_to') }); return [200, {}]; } // nunca dice si existe
   const l = N.llaves[(q.headers.authorization || '').slice(7)]; if (!l || l.fin < Date.now()) return no(401, 'PGRST301');
+  if (p === '/auth/v1/user') { const g = porId(l.id); if (c.password) { if (c.password === g.clave) return no(422, 'same_password'); g.clave = c.password; } return [200, { id: g.id, email: g.email }]; }
   if (p === '/auth/v1/logout') return [204];
   if (p === '/rest/v1/partidas') return [200, N.filas[l.id] ? [N.filas[l.id]] : []];
   if (p === '/rest/v1/rpc/guardar_partida') { const f = N.filas[l.id]; if (c.p_base === 0 ? f : !f || f.version !== c.p_base) return [200, 0]; N.sube++; N.filas[l.id] = { datos: c.p_datos, version: c.p_base === 0 ? 1 : f.version + 1, equipos: { ...(f ? f.equipos : {}), [c.p_equipo]: c.p_marca } }; return [200, N.filas[l.id].version]; }
@@ -32,7 +34,7 @@ const servidor = (q, r) => { // la API responde en otro puerto, como otro domini
       const [e, d] = api(q, u, b ? JSON.parse(b) : {}); if (N.pierde && u.pathname.includes('guardar')) return q.socket.destroy();
       r.writeHead(e, { 'Content-Type': 'application/json' }); return r.end(d === undefined ? '' : JSON.stringify(d));
     }
-    if (u.pathname === '/js/cuenta-config.js') { r.writeHead(200, { 'Content-Type': 'text/javascript' }); return r.end("const NUBE = { url: 'http://127.0.0.1:" + (+puerto + 1000) + "', clave: 'sb_publishable_prueba', correo: false };"); }
+    if (u.pathname === '/js/cuenta-config.js') { r.writeHead(200, { 'Content-Type': 'text/javascript' }); return r.end("const NUBE = { url: 'http://127.0.0.1:" + (+puerto + 1000) + "', clave: 'sb_publishable_prueba', correo: true };"); }
     const f = path.join(raiz, u.pathname === '/' ? 'index.html' : u.pathname); if (!f.startsWith(raiz + path.sep)) return r.writeHead(403).end();
     fs.readFile(f, (e, d) => { if (e) return r.writeHead(404).end(); r.writeHead(200, { 'Content-Type': (tipos[path.extname(f)] || 'application/octet-stream') + '; charset=utf-8', 'Cache-Control': 'no-store' }); r.end(d); });
   });
@@ -104,7 +106,18 @@ const aPausa = async () => { await pulsa('[data-a="abre:pausa"]'); await pulsa('
   await pulsa('[data-a="elegir:nube"]'); await hasta(() => js("!!document.querySelector('[data-a=continuar]')"), 'traer'); await pulsa('[data-a=continuar]'); dice('elegir la de la cuenta la trae', (await ver()).s.caja === s.caja);
   Object.values(N.filas)[0].datos = '{"v":99}'; Object.values(N.filas)[0].version++; await ir(1); await pulsa('[data-a=continuar]'); await compra('pan'); await aPausa(); await pulsa('[data-a=subir]'); await espera(300); dice('una partida que no entiende no se pisa ni dice que guardó', Object.values(N.filas)[0].datos === '{"v":99}' && !(await avisos()).includes('Guardado en') && (await texto()).includes('versión más nueva'));
   await pulsa('[data-a="modo:borrar"]'); await foto('borrar'); s = (await ver()).s; await pulsa('[data-a=borraCuenta]'); await hasta(() => !Object.keys(N.gente).length, 'borrar'); await espera(100); dice('borrar la cuenta deja la partida en el equipo', !Object.keys(N.filas).length && !(await js('Nube.correo()')) && (await ver()).s.caja === s.caja);
-  dice('la contraseña no queda guardada en el equipo', !(await js('JSON.stringify(localStorage)')).includes('clave-de-prueba')); dice('todas las llamadas llevan la clave pública', !N.mal.length);
+  // recuperar la contraseña desde el correo y cambiarla estando dentro
+  await ir(1); await pulsa('[data-a=cuenta]'); await llena('ella@ejemplo.test', 'clave-olvidada'); await hasta(() => fila(), 'segunda cuenta'); s = fila().s; await pulsa('[data-a=sal]'); await hasta(() => js("!Nube.correo()"), 'salir');
+  await pulsa('[data-a=cuenta]'); await pulsa('[data-a="modo:entrar"]'); await escribe('correo', 'ella@ejemplo.test'); await pulsa('[data-a="modo:olvide"]'); await foto('olvide'); await pulsa('[type=submit]'); await hasta(async () => (await texto()).includes('te llegará un enlace'), 'pedir enlace'); await foto('olvide_enviado');
+  dice('el enlace vuelve a este mismo juego', N.correos.length === 1 && N.correos[0].a === 'ella@ejemplo.test' && N.correos[0].vuelve === `http://127.0.0.1:${puerto}/`);
+  await escribe('correo', 'nadie@ejemplo.test'); await pulsa('[type=submit]'); await espera(250); dice('no revela si un correo tiene cuenta', (await texto()).includes('te llegará un enlace') && N.correos.length === 1);
+  await ir(2); await js('localStorage.clear()');
+  const d = da(N.gente['ella@ejemplo.test']), enlace = async h => { await cdp('Page.navigate', { url: 'about:blank' }); await espera(200); await cdp('Page.navigate', { url: `http://localhost:${puerto}/#${h}` }); await hasta(() => js("document.readyState==='complete'&&!!window.verJuego"), 'enlace'); };
+  await enlace('error=access_denied&error_code=otp_expired&error_description=x'); await hasta(async () => (await texto()).includes('venció'), 'enlace vencido'); await foto('enlace_vencido'); dice('un enlace vencido lo explica y deja pedir otro', !(await js('location.hash')));
+  await enlace(`access_token=${d.access_token}&refresh_token=${d.refresh_token}&expires_in=3600&token_type=bearer&type=recovery`); await hasta(async () => (await texto()).includes('Nueva contraseña'), 'nueva clave'); await foto('nueva_clave'); dice('el enlace no deja la llave en la dirección', !(await js('location.hash')));
+  await escribe('clave', 'clave-recuperada'); await pulsa('[type=submit]'); await hasta(() => js("!!localStorage.getItem('mi-colmadito-rd')"), 'traer al recuperar'); await espera(150); dice('la contraseña nueva queda puesta y trae la partida', N.gente['ella@ejemplo.test'].clave === 'clave-recuperada' && JSON.parse(await js("localStorage.getItem('mi-colmadito-rd')")).caja === s.caja);
+  if ((await ver()).vista === 'menu') await pulsa('[data-a=cuenta]'); await foto('cuenta_dentro'); await pulsa('[data-a="modo:clave"]'); await escribe('clave', 'clave-cambiada-2'); await pulsa('[type=submit]'); await hasta(() => N.gente['ella@ejemplo.test'].clave === 'clave-cambiada-2', 'cambiar dentro'); dice('estando dentro también se puede cambiar', true);
+  dice('la contraseña no queda guardada en el equipo', !(await js('JSON.stringify(localStorage)')).includes('clave-')); dice('todas las llamadas llevan la clave pública', !N.mal.length);
   fin();
 })().catch(e => { fallas++; console.log('FALLA', e.message); fin(); });
 function fin() { console.log('errores del navegador:', errores.length ? errores : 'ninguno'); console.log(fallas ? fallas + ' FALLAS' : 'TODO BIEN'); if (ws) cdp('Browser.close').catch(() => {}); setTimeout(() => { try { edge.kill(); } catch {} setTimeout(() => { try { fs.rmSync(perfil, { recursive: true, force: true }); } catch {} process.exit(fallas ? 1 : 0); }, 500); }, 600); }

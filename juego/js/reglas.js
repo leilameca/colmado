@@ -14,7 +14,7 @@ const Reglas = (() => {
   const entre = (s, a, b) => a + Math.floor(azar(s) * (b - a + 1));
   const elige = (s, l) => l[Math.floor(azar(s) * l.length)];
 
-  const hoyVacio = () => ({ ventas: 0, costo: 0, gastos: 0, perdidas: 0, atendidos: 0, idos: 0, fiado: 0, cobrado: 0, compras: 0, abonos: 0, mejoras: 0, aporte: 0, cajaInicio: 0, premio: 0, cansados: 0, cuento: 0, envios: 0, viajes: 0, unid: {} });
+  const hoyVacio = () => ({ ventas: 0, costo: 0, gastos: 0, perdidas: 0, atendidos: 0, idos: 0, fiado: 0, cobrado: 0, compras: 0, abonos: 0, mejoras: 0, aporte: 0, cajaInicio: 0, premio: 0, cansados: 0, cuento: 0, envios: 0, viajes: 0, gente: 0, unid: {}, din: {} });
   const decoNueva = () => ({ pared: 'menta', piso: 'mosaico', letrero: 'verde', matas: 0, banderitas: 0, radio: 0, tiene: {} });
   const vecinosNuevos = () => Object.fromEntries(Object.keys(CLIENTES).map(k => [k, { a: 30, h: 0, u: '' }]));
 
@@ -23,7 +23,7 @@ const Reglas = (() => {
       v: BALANCE.version, semilla: o.semilla ?? 1, dia: 1, minuto: BALANCE.abre, fase: 'preparar',
       caja: BALANCE.cajaInicial, rep: BALANCE.repInicial, nivel: 1, tx: 0,
       nombre: o.nombre || 'Mi Colmadito', avatar: o.avatar || 'duena', piel: o.piel || null, camisa: o.camisa || null,
-      lugar: [...LUGARES], vecinos: vecinosNuevos(), deco: decoNueva(), meta: null, inv: {}, fiados: {}, mejoras: {}, logros: {}, tuto: {}, hoy: hoyVacio(), plan: null, historial: []
+      lugar: [...LUGARES], vecinos: vecinosNuevos(), deco: decoNueva(), precio: {}, meta: null, inv: {}, fiados: {}, mejoras: {}, logros: {}, tuto: {}, hoy: hoyVacio(), plan: null, historial: []
     };
     for (const id in PRODUCTOS) { const p = PRODUCTOS[id]; s.inv[id] = { q: p.ini, v: p.ini * p.costo }; }
     for (const k in CLIENTES) s.fiados[k] = { saldo: CLIENTES[k].saldo, conf: CLIENTES[k].conf, pidio: 0, hist: CLIENTES[k].saldo ? [{ d: 0, t: 'Cuenta anterior', m: CLIENTES[k].saldo }] : [] };
@@ -32,7 +32,8 @@ const Reglas = (() => {
     return s;
   }
 
-  const total = items => items.reduce((a, i) => a + PRODUCTOS[i.id].venta * i.q, 0);
+  const precio = (s, id) => s.precio[id] || PRODUCTOS[id].venta; // s.precio solo guarda lo que el jugador cambió
+  const total = (s, items) => items.reduce((a, i) => a + precio(s, i.id) * i.q, 0);
   const capacidad = (s, id) => { const p = PRODUCTOS[id]; return Math.round(p.cap * (p.frio ? (s.mejoras.nevera ? 2 : 1) : (s.mejoras.estante ? 1.4 : 1))); };
   const valorInventario = s => Object.values(s.inv).reduce((a, i) => a + i.v, 0);
   const porCobrar = s => Object.values(s.fiados).reduce((a, f) => a + f.saldo, 0);
@@ -56,7 +57,7 @@ const Reglas = (() => {
       junto[i.id] = (junto[i.id] || 0) + i.q;
     }
     for (const id in junto) if (junto[id] > s.inv[id].q) return no(`No alcanza: ${PRODUCTOS[id].n}.`);
-    const t = total(items);
+    const t = total(s, items);
     if (!entero(efectivo) || efectivo < 0 || efectivo > t) return no('El pago no es válido.');
     const f = t - efectivo;
     if (f && !s.fiados[cli]) return no('Falta el nombre para apuntar.');
@@ -64,7 +65,7 @@ const Reglas = (() => {
     for (const id in junto) costo += saca(s, id, junto[id]);
     s.tx = tx; s.caja += efectivo;
     s.hoy.ventas += t; s.hoy.costo += costo; s.hoy.cobrado += efectivo; s.hoy.fiado += f; s.hoy.atendidos++;
-    for (const id in junto) s.hoy.unid[id] = (s.hoy.unid[id] || 0) + junto[id];
+    for (const id in junto) { s.hoy.unid[id] = (s.hoy.unid[id] || 0) + junto[id]; s.hoy.din[id] = (s.hoy.din[id] || 0) + junto[id] * precio(s, id); }
     if (f) { s.fiados[cli].saldo += f; anota(s, cli, 'Fiado', f); }
     s.logros.venta = 1;
     return { ok: true, total: t, fiado: f, costo };
@@ -126,6 +127,40 @@ const Reglas = (() => {
     return false;
   }
 
+  /* ---------- precios ---------- */
+  function rango(id) { // de cuánto en cuánto sube y sus límites
+    const p = PRODUCTOS[id], paso = p.venta >= 100 ? 10 : p.venta >= 20 ? 5 : 1;
+    return { paso, min: p.venta - Math.floor((p.venta - p.costo) / paso) * paso, max: p.venta + Math.floor(p.venta * PRECIOS.tope / paso) * paso };
+  }
+  const puedePrecio = s => s.fase === 'abierto' ? no('Los precios se cambian antes de abrir o después de cerrar.') : s.dia === 1 && s.fase === 'preparar' ? no('Hoy vende con los precios del barrio. Al cerrar podrás cambiarlos.') : { ok: true };
+  function ponPrecio(s, id, n) { // n = pasos hacia arriba o hacia abajo; 0 vuelve al del barrio
+    const r = puedePrecio(s); if (!r.ok) return r; if (!PRODUCTOS[id] || !entero(n)) return no('Precio no válido.');
+    const g = rango(id), v = n ? limita(precio(s, id) + n * g.paso, g.min, g.max) : PRODUCTOS[id].venta;
+    if (v === PRODUCTOS[id].venta) delete s.precio[id]; else s.precio[id] = v;
+    return { ok: true, precio: v };
+  }
+  const subida = (s, id) => precio(s, id) / PRODUCTOS[id].venta;
+  function atrae(s) { // cuántos clientes más o menos vendrán mañana por los precios
+    let rebaja = 0, caros = 0; for (const id in s.precio) { rebaja += Math.max(0, PRODUCTOS[id].venta - s.precio[id]); if (subida(s, id) >= PRECIOS.muyCaro) caros++; }
+    return { rebaja, caros, gente: Math.min(PRECIOS.masGente, Math.floor(rebaja / PRECIOS.rebaja)) - Math.min(PRECIOS.menosGente, caros) };
+  }
+  // Al ver un precio alto, el cliente deja eso o lleva menos. Con «alguno» siempre se queda con algo.
+  function regatea(s, k, items, alguno) {
+    if (!items.some(i => subida(s, i.id) > 1)) return { items, queja: null };
+    let queja = null; const van = [], tope = CLIENTES[k].presupuesto;
+    for (const i of items) {
+      const r = subida(s, i.id) - 1; let q = i.q;
+      if (r > 0 && azar(s) < Math.min(.9, r * PRECIOS.caro)) { q = q > 1 && azar(s) < .5 ? Math.floor(q / 2) : 0; queja = queja || { id: i.id, deja: !q }; }
+      if (q) van.push({ ...i, q });
+    }
+    while (tope && van.length && total(s, van) > tope) { const u = van[van.length - 1]; queja = queja || { id: u.id, deja: u.q < 2 }; if (!--u.q) van.pop(); }
+    if (!van.length && alguno) van.push({ ...items.reduce((a, i) => subida(s, i.id) < subida(s, a.id) ? i : a), q: 1 });
+    return { items: van, queja };
+  }
+  function llega(s, v) { // una sola vez por visita: recargar no cambia lo que decidió
+    if (v.visto) return; v.visto = 1; const r = regatea(s, v.k, v.items, !!v.abono || !!capitulo(s, v.k)); v.items = r.items; v.queja = r.queja;
+  }
+
   /* ---------- el día ---------- */
   function pedido(s, k, pelota) {
     const c = CLIENTES[k], n = entre(s, 1, c.max), items = [], usados = {};
@@ -136,9 +171,9 @@ const Reglas = (() => {
       if (usados[id]) continue;
       const p = PRODUCTOS[id];
       let q = id === 'queso' ? 1 : p.granel ? entre(s, 1, 3) : id === 'sazon' || id === 'mentas' ? entre(s, 2, 5) : id === 'huevo' ? entre(s, 2, 6) : id === 'pan' || id === 'platano' ? entre(s, 1, 4) : p.venta >= 55 ? 1 : entre(s, 1, 2);
-      if (c.presupuesto) q = Math.min(q, Math.floor((c.presupuesto - gasto) / p.venta));
+      if (c.presupuesto) q = Math.min(q, Math.floor((c.presupuesto - gasto) / precio(s, id)));
       if (q < 1) continue;
-      usados[id] = 1; gasto += q * p.venta; items.push({ id, q });
+      usados[id] = 1; gasto += q * precio(s, id); items.push({ id, q });
     }
     return items.length ? items : [{ id: 'pan', q: 2 }];
   }
@@ -150,7 +185,7 @@ const Reglas = (() => {
     return b[azar(s) < .75 || b.length < 2 ? 0 : 1];
   }
 
-  function planear(s) {
+  function planear(s, gente = 0) {
     const d = s.dia, quincena = esQuincena(d), pelota = d % 4 === 3;
     const visitas = [], horas = [];
     const bloques = [[450, 640, 4], [660, 820, 3], [840, 1000, 2], [1020, 1130, 3 + (pelota ? 2 : 0)], [1140, 1230, 2 + (pelota ? 1 : 0)]];
@@ -158,6 +193,8 @@ const Reglas = (() => {
     const amigos = amigo(s, 'milagros') + amigo(s, 'camila') + (pelota ? 2 * amigo(s, 'ramon') : 0);
     const extra = Math.floor((s.rep - 60) / 15) + (quincena ? 3 : 0) + amigos;
     for (let i = 0; i < extra; i++) horas.push(entre(s, 460, 1220));
+    for (let i = 0; i < gente; i++) horas.push(entre(s, 460, 1220));
+    for (let i = 0; i > gente; i--) horas.splice(entre(s, 0, horas.length - 1), 1);
     horas.sort((a, b) => a - b);
     if (d === 1) horas.splice(8);
     const claves = Object.keys(CLIENTES);
@@ -175,13 +212,13 @@ const Reglas = (() => {
       if (d === 1 && i === 0) Object.assign(v, { k: 'milagros', modo: 'efectivo', paga: 200, items: [{ id: 'arroz', q: 2 }, { id: 'huevo', q: 3 }, { id: 'aceite', q: 1 }] });
       if (d === 1 && i === 1) Object.assign(v, { k: 'jose', modo: 'fiado', items: [{ id: 'salami', q: 1 }, { id: 'refresco', q: 2 }] });
       if (d === 1 && i === 2 && (v.k === 'jose' || v.k === 'milagros')) Object.assign(v, { k: 'camila', modo: 'efectivo', items: [{ id: 'pan', q: 2 }, { id: 'agua', q: 1 }] });
-      v.paga = v.paga || pagaCon(s, total(v.items), CLIENTES[v.k].grande);
-      v.parte = Math.round(total(v.items) * (.4 + azar(s) * .4) / 5) * 5; // lo más que puede pagar hoy si pide fiado
+      v.paga = v.paga || pagaCon(s, total(s, v.items), CLIENTES[v.k].grande);
+      v.parte = Math.round(total(s, v.items) * (.4 + azar(s) * .4) / 5) * 5; // lo más que puede pagar hoy si pide fiado
       visitas.push(v); antes = previo; previo = v.k;
     });
     const apagon = d > 1 && azar(s) < .4 ? { ini: entre(s, 780, 1080), dur: entre(s, 90, 240) } : null;
     if (apagon) apagon.fin = apagon.ini + apagon.dur;
-    s.plan = { visitas, hechas: 0, quincena, pelota, apagon, danado: false, oferta: d > 1 && azar(s) < .5 ? elige(s, Object.keys(PRODUCTOS)) : null, lluvia: null, llamadas: [] };
+    s.plan = { visitas, hechas: 0, gente, quincena, pelota, apagon, danado: false, oferta: d > 1 && azar(s) < .5 ? elige(s, Object.keys(PRODUCTOS)) : null, lluvia: null, llamadas: [] };
     if (d > 1 && azar(s) < .35) { const ini = entre(s, 560, 1000); s.plan.lluvia = { ini, fin: ini + entre(s, 120, 260) }; }
     if (d > 1) for (let i = entre(s, 1, 2) + (s.plan.lluvia ? 1 : 0) + amigo(s, 'lucia'); i > 0; i--) { // cuando llueve llaman más
       const m = s.plan.lluvia && i === 1 ? s.plan.lluvia.ini + 20 : entre(s, 500, 1150), tel = claves.filter(c => !CLIENTES[c].sinTel), libres = tel.filter(c => !visitas.some(v => v.k === c && Math.abs(v.m - m) < 90));
@@ -193,7 +230,7 @@ const Reglas = (() => {
 
   /* ---------- meta del día ---------- */
   function ponerMeta(s) {
-    const v = s.plan.visitas, todo = v.reduce((a, x) => a + total(x.items), 0), debe = porCobrar(s), unid = {};
+    const v = s.plan.visitas, todo = v.reduce((a, x) => a + total(s, x.items), 0), debe = porCobrar(s), unid = {};
     for (const x of v) for (const i of x.items) unid[i.id] = (unid[i.id] || 0) + i.q;
     const mas = Object.keys(unid).sort((a, b) => unid[b] - unid[a]).slice(0, 4), id = elige(s, mas);
     const op = [{ t: 'atiende', n: Math.ceil(v.length * .8), premio: 80 }, { t: 'ventas', n: Math.round(todo * .7 / 50) * 50, premio: 100 }, { t: 'vende', id, n: Math.ceil(unid[id] * .7), premio: 80 }, { t: 'espera', n: 1, premio: 100 }];
@@ -215,7 +252,7 @@ const Reglas = (() => {
   /* ---------- vecinos: recuerdan cómo los tratas ---------- */
   const amigo = (s, k) => s.vecinos[k].h >= HISTORIAS[k].cap.length ? 1 : 0;
   function recuerda(s, k, como) { // bien | fio | parte | espero | nego
-    const v = s.vecinos[k], d = { bien: 4, fio: 6, parte: 4, espero: -8, nego: s.fiados[k].conf >= 80 ? -8 : -2 }[como];
+    const v = s.vecinos[k], d = { bien: 4, fio: 6, parte: 4, espero: -8, nego: s.fiados[k].conf >= 80 ? -8 : -2, oido: 1 }[como];
     if (d === undefined) return;
     v.a = limita(v.a + d, 0, 100); v.u = como;
   }
@@ -255,7 +292,7 @@ const Reglas = (() => {
   function tocaLlamar(s, presentes = []) {
     if (s.fase !== 'abierto' || s.minuto >= BALANCE.cierra || llamada(s)) return null;
     const l = s.plan.llamadas.find(x => x.est === 'espera' && x.m <= s.minuto && !presentes.includes(x.k));
-    if (l) { l.est = 'suena'; l.t = ENVIO.suena; } return l || null;
+    if (l) { l.est = 'suena'; l.t = ENVIO.suena; l.items = regatea(s, l.k, l.items, true).items; } return l || null;
   }
   function contesta(s, si) {
     const l = llamada(s); if (!l || l.est !== 'suena') return no('Ya colgaron.');
@@ -268,7 +305,7 @@ const Reglas = (() => {
   }
   function mandar(s, items) { // la venta se registra al salir: Wandy deja el dinero y lo cobra en la puerta
     const l = llamada(s); if (!l || l.est !== 'prepara') return no('Ese pedido ya salió.');
-    const r = vender(s, { tx: s.tx + 1, cli: l.k, items, efectivo: total(items) }); if (!r.ok) return r;
+    const r = vender(s, { tx: s.tx + 1, cli: l.k, items, efectivo: total(s, items) }); if (!r.ok) return r;
     l.rapido = l.t > ENVIO.prepara * .35 ? 1 : 0; l.est = 'camino'; l.t = ENVIO.viaje * (amigo(s, 'kelvin') ? .6 : 1); recuerda(s, l.k, 'bien'); return r;
   }
   function regresa(s) {
@@ -303,22 +340,22 @@ const Reglas = (() => {
     s.fase = 'cerrado'; s.minuto = BALANCE.cierra;
     const g = Math.min(s.caja, BALANCE.gastoDia); s.caja -= g; s.hoy.gastos += g;
     if (s.plan.pelota) s.logros.pelota = 1;
-    const premio = revisaMeta(s);
+    const premio = revisaMeta(s); s.hoy.gente = atrae(s).gente; // cuentan los precios con que se vendió hoy
     s.hoy.sube = subirNivel(s);
     const r = resumen(s); s.historial.push(delDia(s)); if (s.historial.length > 30) s.historial.shift();
     return { ok: true, ...r, premioAhora: premio };
   }
   // Lo que se recuerda de cada día. Las partidas viejas solo traen ventas, neto y caja.
-  const delDia = s => { const r = resumen(s); return { dia: s.dia, ventas: r.ventas, neto: r.neto, caja: s.caja, rep: s.rep, atendidos: r.atendidos, idos: r.idos, fiado: r.fiado, abonos: r.abonos, viajes: r.viajes, unid: { ...r.unid } }; };
+  const delDia = s => { const r = resumen(s); return { dia: s.dia, ventas: r.ventas, neto: r.neto, caja: s.caja, rep: s.rep, atendidos: r.atendidos, idos: r.idos, fiado: r.fiado, abonos: r.abonos, viajes: r.viajes, unid: { ...r.unid }, din: { ...r.din } }; };
   const semanaDe = dia => Math.ceil(dia / 7);
   // La última semana terminada; si todavía no hay ninguna, lo que va de la primera.
   function semana(s) {
     const ult = s.historial[s.historial.length - 1]; if (!ult) return null;
-    const n = Math.max(1, Math.floor(ult.dia / 7)), de = x => s.historial.filter(d => semanaDe(d.dia) === x), dias = de(n), previa = de(n - 1), det = dias.filter(d => d.unid);
+    const n = Math.max(1, Math.floor(ult.dia / 7)), de = x => s.historial.filter(d => semanaDe(d.dia) === x), dias = de(n), previa = de(n - 1), det = dias.filter(d => d.unid), pesos = {};
     const suma = (l, c) => l.reduce((a, d) => a + (d[c] || 0), 0), unid = {};
     if (!dias.length) return null;
-    for (const d of det) for (const id in d.unid) if (PRODUCTOS[id]) unid[id] = (unid[id] || 0) + d.unid[id];
-    const mas = Object.keys(unid).map(id => ({ id, q: unid[id], din: unid[id] * PRODUCTOS[id].venta })).sort((a, b) => b.din - a.din).slice(0, 3);
+    for (const d of det) for (const id in d.unid) if (PRODUCTOS[id]) { unid[id] = (unid[id] || 0) + d.unid[id]; pesos[id] = (pesos[id] || 0) + (d.din ? d.din[id] : d.unid[id] * PRODUCTOS[id].venta); } // antes no se podían cambiar los precios
+    const mas = Object.keys(unid).map(id => ({ id, q: unid[id], din: pesos[id] })).sort((a, b) => b.din - a.din).slice(0, 3);
     const fin = dias[dias.length - 1], repAntes = n === 1 ? BALANCE.repInicial : previa.length ? previa[previa.length - 1].rep : undefined;
     return { n, dias, completa: dias.length === 7, desde: det.length < dias.length ? (det[0] || {}).dia || 0 : 1, ventas: suma(dias, 'ventas'), neto: suma(dias, 'neto'), atendidos: suma(det, 'atendidos'), fiado: suma(det, 'fiado'), abonos: suma(det, 'abonos'), viajes: suma(det, 'viajes'), mas,
       mejor: dias.reduce((a, d) => d.ventas > a.ventas ? d : a), rep: fin.rep, repAntes, antes: previa.length === 7 ? { ventas: suma(previa, 'ventas'), neto: suma(previa, 'neto') } : null };
@@ -329,10 +366,10 @@ const Reglas = (() => {
   }
   function nuevoDia(s) {
     if (s.fase !== 'cerrado') return no('Primero cierra el día.');
-    s.dia++; s.minuto = BALANCE.abre; s.fase = 'preparar'; s.hoy = hoyVacio(); s.hoy.cajaInicio = s.caja;
+    const gente = s.hoy.gente || 0; s.dia++; s.minuto = BALANCE.abre; s.fase = 'preparar'; s.hoy = hoyVacio(); s.hoy.cajaInicio = s.caja;
     if (s.caja + valorInventario(s) < 400) { s.caja += 600; s.hoy.aporte = 600; } // nunca queda bloqueado
     if (amigo(s, 'erik')) cambiaRep(s, 1);
-    planear(s); return { ok: true };
+    planear(s, gente); return { ok: true };
   }
   const porReponer = s => Object.keys(PRODUCTOS).filter(id => s.inv[id].q < PRODUCTOS[id].ini * .35);
 
@@ -354,6 +391,8 @@ const Reglas = (() => {
     if (s.deco === undefined) s.deco = decoNueva();
     if (s.plan) { if (s.plan.llamadas === undefined) s.plan.llamadas = []; if (s.plan.lluvia === undefined) s.plan.lluvia = null; }
     if (s.meta === undefined) s.meta = null; // la primera meta llega al día siguiente
+    if (s.precio === undefined) s.precio = {};
+    if (s.hoy.din === undefined) s.hoy.din = Object.fromEntries(Object.entries(s.hoy.unid || {}).map(([id, q]) => [id, q * PRODUCTOS[id].venta])); // lo vendido hoy con los precios de siempre
     for (const [k, v] of Object.entries(hoyVacio())) if (s.hoy[k] === undefined) s.hoy[k] = v;
     const h = Array.isArray(s.historial) && s.historial[s.historial.length - 1]; if (h && s.fase === 'cerrado' && h.dia === s.dia && !h.unid) s.historial[s.historial.length - 1] = delDia(s);
     return s;
@@ -368,6 +407,7 @@ const Reglas = (() => {
       for (const k in CLIENTES) { const f = s.fiados[k]; if (!f || !entero(f.saldo) || f.saldo < 0 || !Array.isArray(f.hist)) return false; }
       if (!Array.isArray(s.lugar) || s.lugar.length !== LUGARES.length || new Set(s.lugar).size !== LUGARES.length || !s.lugar.every((id, i) => PRODUCTOS[id] && !!PRODUCTOS[id].frio === esFrio(i))) return false;
       for (const k in CLIENTES) { const v = s.vecinos[k]; if (!v || !(v.a >= 0 && v.a <= 100) || !entero(v.h) || v.h < 0 || v.h > 3) return false; }
+      if (!s.precio || !Object.entries(s.precio).every(([id, v]) => PRODUCTOS[id] && entero(v) && v >= rango(id).min && v <= rango(id).max)) return false;
       if (s.meta && !(entero(s.meta.n) && entero(s.meta.premio))) return false;
       if (!s.plan || !Array.isArray(s.plan.visitas) || !entero(s.plan.hechas)) return false;
       if (!s.plan.visitas.every(v => CLIENTES[v.k] && v.items.every(i => PRODUCTOS[i.id]))) return false;
@@ -377,5 +417,5 @@ const Reglas = (() => {
     } catch { return false; }
   }
 
-  return { nueva, total, capacidad, valorInventario, porCobrar, equipos, patrimonio, cambiaRep, esQuincena, vender, abonar, pedirAbono, precioCompra, comprar, puedeMejora, comprarMejora, planear, abrir, siguienteVisita, sinLuz, aguante, revisaNevera, cerrar, resumen, semana, nuevoDia, porReponer, avance, revisaMeta, amigo, recuerda, capitulo, alcanza, decide, tieneDeco, decorar, llueve, llamada, tocaLlamar, contesta, pierdeLlamada, mandar, regresa, mover, completa, valido, azar };
+  return { nueva, total, precio, rango, puedePrecio, ponPrecio, subida, atrae, regatea, llega, capacidad, valorInventario, porCobrar, equipos, patrimonio, cambiaRep, esQuincena, vender, abonar, pedirAbono, precioCompra, comprar, puedeMejora, comprarMejora, planear, abrir, siguienteVisita, sinLuz, aguante, revisaNevera, cerrar, resumen, semana, nuevoDia, porReponer, avance, revisaMeta, amigo, recuerda, capitulo, alcanza, decide, tieneDeco, decorar, llueve, llamada, tocaLlamar, contesta, pierdeLlamada, mandar, regresa, mover, completa, valido, azar };
 })();

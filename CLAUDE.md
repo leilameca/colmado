@@ -29,14 +29,16 @@ Documento base: `Mi_Colmadito_RD_GDD.md` (en Descargas de la PC de Leilany; no e
 - `js/nube.js` cuenta opcional y copia de la partida (`nube/supabase.sql`); `js/cuenta-config.js` vacío = sin cuentas. El guardado
   del equipo manda y ante dos avances distintos se pregunta. Solo la clave pública va en el código. Probar: `node juego/pruebas/cuentas.js 1440x900 CARPETA 5181`.
 - `s.historial` guarda 30 días; `Reglas.semana` arma el resumen de lunes a domingo. Los días viejos solo traen ventas, neto y caja.
+- `js/habla.js` vuelve frase el pedido (se apaga en Ajustes); un producto o cliente nuevo necesita su texto ahí. Los deliverys siguen con lista.
+- `s.precio` guarda solo los precios cambiados; usar siempre `Reglas.precio(s, id)` y `Reglas.total(s, items)`, nunca `PRODUCTOS[id].venta`. Se cambian con el colmado cerrado. Balance en `PRECIOS`.
+- «Olvidé mi contraseña» está hecho, pero apagado (`correo: false`) hasta que Leilany conecte un correo (SMTP): pasos en `nube/LEEME.md`.
 - Productos y clientes nuevos van al final de `PRODUCTOS` y `LUGARES`.
 - El barrio (motores, dominó, perro, lluvia) está en `Escena.vida` y `Escena.clima`. No cambia cuentas.
 
 ## Ideas (de las diez propuestas el 2026-12-28)
 
-- Hechas: cámara del celular (1), meta del día (3), vecinos con historia (4), decorar (6), más clientes y productos (7), barrio vivo con lluvia (8), resumen semanal (9) y delivery (10).
+- Hechas: cámara del celular (1), meta del día (3), vecinos con historia (4), decorar (6), más clientes y productos (7), barrio vivo con lluvia (8), resumen semanal (9) y delivery (10), pedidos hablados (2) y precios del jugador (5). Las diez están hechas.
 - Leilany pidió la 6, la 8 y la 10 el 2026-12-28: con eso adelantó el delivery y la lluvia, que el GDD dejaba para después.
-- Pendientes, sin aprobar todavía: pedidos hablados, precios puestos por el jugador.
 
 ## Skills del proyecto (`.claude/skills/`)
 

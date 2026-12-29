@@ -89,7 +89,7 @@ const Nube = (() => {
     red: 'No hay conexión. Tu partida sigue segura en este equipo.', invalid_credentials: 'El correo o la contraseña no coinciden.',
     user_already_exists: 'Ese correo ya tiene cuenta. Prueba «Ya tengo cuenta».', email_exists: 'Ese correo ya tiene cuenta. Prueba «Ya tengo cuenta».',
     weak_password: 'Esa contraseña es muy fácil. Prueba una más larga.', email_not_confirmed: 'Falta confirmar tu correo. Busca el mensaje que te enviamos.',
-    email_address_invalid: 'Ese correo no parece válido.', validation_failed: 'Ese correo no parece válido.', signup_disabled: 'Ahora mismo no se pueden crear cuentas.', same_password: 'Esa es la contraseña que ya tenías.'
+    email_address_invalid: 'Ese correo no parece válido.', validation_failed: 'Ese correo no parece válido.', signup_disabled: 'Ahora mismo no se pueden crear cuentas.', same_password: 'Esa es la contraseña que ya tenías.', reauthentication_needed: 'Por seguridad, cierra sesión, entra otra vez y cámbiala.'
   };
   const dice = r => r.est === 429 ? 'Demasiados intentos. Espera unos minutos.' : MSG[r.cod] || 'No se pudo. Inténtalo otra vez en un momento.';
   function abreSesion(d, u) {
@@ -121,13 +121,14 @@ const Nube = (() => {
   }
   // Enlaces del correo: vuelven con la sesión detrás de «#».
   async function delEnlace() {
-    const h = new URLSearchParams(location.hash.slice(1)); if (!activa || !NUBE.correo || !h.get('access_token')) return '';
+    const h = new URLSearchParams(location.hash.slice(1)); if (!activa || !NUBE.correo || !h.get('access_token') && !h.get('error_code')) return '';
     history.replaceState(null, '', location.pathname + location.search);
+    if (!h.get('access_token')) return 'vencio'; // el enlace ya se usó o pasó su hora
     const d = { access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_in: +h.get('expires_in') };
-    const u = await pide('/auth/v1/user', { metodo: 'GET', token: d.access_token }); if (!u.ok) return '';
-    return abreSesion(d, u.d).ok ? h.get('type') === 'recovery' ? 'clave' : 'entro' : '';
+    const u = await pide('/auth/v1/user', { metodo: 'GET', token: d.access_token }); if (!u.ok) return 'vencio';
+    return abreSesion(d, u.d).ok ? h.get('type') === 'recovery' ? 'clave' : 'entro' : 'otra';
   }
-  const olvide = async correo => { const r = await pide('/auth/v1/recover?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { cuerpo: { email: correo } }); return r.ok ? { ok: true, msg: 'Si ese correo tiene cuenta, le llegará un enlace.' } : { ok: false, msg: dice(r) }; };
+  const olvide = async correo => { const r = await pide('/auth/v1/recover?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { cuerpo: { email: correo } }); return r.ok ? { ok: true, msg: 'Si ese correo tiene cuenta, te llegará un enlace. Mira también en correo no deseado.' } : { ok: false, msg: dice(r) }; };
   const cambiaClave = async clave => { const r = await datos('/auth/v1/user', { metodo: 'PUT', cuerpo: { password: clave } }); return r.ok ? { ok: true } : { ok: false, msg: dice(r) }; };
 
   if (activa) {

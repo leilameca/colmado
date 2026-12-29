@@ -12,8 +12,18 @@ El juego funciona sin esto. Las cuentas aparecen cuando `juego/js/cuenta-config.
 Límites a tener presentes:
 
 - Sin confirmación, el juego no comprueba que el correo sea de quien lo escribe.
-- «Olvidé mi contraseña» necesita un servicio de correo propio (SMTP). Al tenerlo, pon `correo: true` y agrega la
-  dirección del juego en las direcciones de regreso permitidas de **Authentication**.
+- «Olvidé mi contraseña» necesita un servicio de correo propio (SMTP); ver abajo.
 - El plan gratis pausa el proyecto tras una semana sin uso. El juego sigue guardando en el equipo y sube al volver.
 
 Se guarda el correo, la contraseña (cifrada por Supabase) y la partida. Nada más.
+
+## Encender «Olvidé mi contraseña»
+
+El juego ya trae las pantallas. Falta quién envíe el correo:
+
+1. Ten listo un correo que pueda enviar por SMTP: servidor, puerto, usuario, contraseña y dirección remitente.
+2. En Supabase, dentro de **Authentication**, activa **Custom SMTP** y escribe esos datos. La contraseña del correo se
+   escribe solo ahí: nunca en el juego ni en este repositorio.
+3. En la configuración de direcciones (**URL Configuration**), pon la dirección del juego como **Site URL** y agrégala en **Redirect URLs**.
+4. Pon `correo: true` en `juego/js/cuenta-config.js` y publica.
+5. Pide un enlace con una cuenta propia y comprueba que llega y que deja entrar con la contraseña nueva.

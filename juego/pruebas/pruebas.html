@@ -2,7 +2,7 @@
 <html lang="es"><meta charset="utf-8"><title>Pruebas · Mi Colmadito RD</title>
 <style>body{font:16px system-ui;margin:24px}.no{color:#B8432A;font-weight:700}</style>
 <h1>Pruebas de las reglas</h1><pre id="r"></pre>
-<script src="../js/datos.js"></script><script src="../js/historias.js"></script><script src="../js/reglas.js"></script>
+<script src="../js/datos.js"></script><script src="../js/historias.js"></script><script src="../js/reglas.js"></script><script src="../js/habla.js"></script>
 <script>
 const out = []; let fallos = 0;
 const prueba = (n, f) => { try { f(); out.push('bien   ' + n); } catch (e) { fallos++; out.push('FALLA  ' + n + ' → ' + e.message); } };
@@ -10,7 +10,7 @@ const igual = (a, b, m = '') => { if (JSON.stringify(a) !== JSON.stringify(b)) t
 const R = Reglas, GDD = [{ id: 'arroz', q: 2 }, { id: 'huevo', q: 3 }, { id: 'aceite', q: 1 }];
 const nueva = n => R.nueva({ semilla: n ?? 7 });
 
-prueba('El ejemplo del GDD suma RD$165', () => igual(R.total(GDD), 165));
+prueba('El ejemplo del GDD suma RD$165', () => igual(R.total(nueva(), GDD), 165));
 prueba('Una venta descuenta inventario y suma a la caja', () => { const s = nueva(); igual(R.vender(s, { tx: 1, cli: 'milagros', items: GDD, efectivo: 165 }).ok, true); igual([s.caja, s.inv.arroz.q, s.inv.huevo.q, s.inv.aceite.q, s.hoy.costo], [5165, 38, 27, 9, 121]); });
 prueba('Repetir la misma venta no cobra dos veces', () => { const s = nueva(); const v = { tx: 1, cli: 'milagros', items: GDD, efectivo: 165 }; R.vender(s, v); const c = JSON.stringify(s); igual(R.vender(s, v).ok, false); igual(JSON.stringify(s), c); });
 prueba('No se vende más de lo que hay, ni repartido en dos líneas', () => { const s = nueva(), c = JSON.stringify(s); igual(R.vender(s, { tx: 1, cli: 'jose', items: [{ id: 'leche', q: 7 }], efectivo: 490 }).ok, false); igual(R.vender(s, { tx: 1, cli: 'jose', items: [{ id: 'leche', q: 4 }, { id: 'leche', q: 4 }], efectivo: 560 }).ok, false); igual(JSON.stringify(s), c); });
@@ -47,6 +47,13 @@ const pasa = (s, dias, q) => { for (let i = 0; i < dias; i++) { s.inv.pan = { q:
 prueba('El resumen suma los siete días y compara con la semana anterior', () => { const s = nueva(); igual(R.semana(s), null); pasa(s, 3, 1); let w = R.semana(s); igual([w.n, w.completa, w.ventas, w.antes], [1, false, 24, null]); pasa(s, 4, d => d === 5 ? 6 : 1); w = R.semana(s); igual([w.n, w.completa, w.ventas, w.mejor.dia, w.mas[0].id, w.mas[0].q, w.atendidos, w.repAntes], [1, true, 96, 5, 'pan', 12, 7, 70]); pasa(s, 3, 2); igual(R.semana(s).n, 1); pasa(s, 4, 2); w = R.semana(s); igual([w.n, w.ventas, w.antes.ventas, w.repAntes], [2, 112, 96, s.historial[6].rep]); igual(R.valido(s), true); });
 prueba('El resumen no cambia la partida y aguanta muchas semanas', () => { const s = nueva(); pasa(s, 45, 1); const c = JSON.stringify(s), w = R.semana(s); igual(JSON.stringify(s), c); igual([w.n, w.completa, w.ventas, !!w.antes, s.historial.length], [6, true, 56, true, 30]); });
 prueba('Una partida publicada tiene resumen aunque le falten datos viejos', () => { const s = nueva(); pasa(s, 6, 1); R.abrir(s); s.inv.pan = { q: 40, v: 200 }; R.vender(s, { tx: s.tx + 1, cli: 'camila', items: [{ id: 'pan', q: 3 }], efectivo: 24 }); R.cerrar(s); const a = JSON.parse(JSON.stringify(s)); a.historial = a.historial.map(({ dia, ventas, neto, caja }) => ({ dia, ventas, neto, caja })); igual(R.semana(a).desde, 0); R.completa(a); igual(R.valido(a), true); const w = R.semana(a); igual([a.caja, w.ventas, w.completa, w.desde, w.mas[0].q, w.atendidos], [s.caja, 72, true, 7, 3, 1]); });
+prueba('El precio tiene límites y no se cambia con el colmado abierto', () => { const s = nueva(); igual(R.ponPrecio(s, 'arroz', 1).ok, false); s.dia = 2; for (const id in PRODUCTOS) { const g = R.rango(id); for (let i = 0; i < 40; i++) R.ponPrecio(s, id, -1); igual([R.precio(s, id), g.min >= PRODUCTOS[id].costo], [g.min, true], id); igual(R.valido(s), true); for (let i = 0; i < 40; i++) R.ponPrecio(s, id, 1); igual([R.precio(s, id), g.max <= PRODUCTOS[id].venta * 1.5], [g.max, true], id); igual(R.valido(s), true); R.ponPrecio(s, id, 0); } igual(s.precio, {}); R.abrir(s); igual(R.ponPrecio(s, 'arroz', 1).ok, false); s.precio.arroz = 1; igual(R.valido(s), false); });
+prueba('Se cobra el precio del jugador y las cuentas cuadran', () => { const s = nueva(); s.dia = 2; R.ponPrecio(s, 'arroz', 1); igual(R.vender(s, { tx: 1, cli: 'milagros', items: GDD, efectivo: 175 }).total, 175); igual([s.caja, s.hoy.ventas, s.hoy.din.arroz, s.hoy.costo], [5175, 175, 80, 121]); igual(R.valido(s), true); });
+prueba('Con los precios del barrio nadie se queja; con los altos, sí', () => { const s = nueva(), it = [{ id: 'arroz', q: 2 }, { id: 'cafe', q: 1 }], sem = s.semilla; igual(R.regatea(s, 'jose', it).items, it); igual(s.semilla, sem); s.dia = 2; R.ponPrecio(s, 'arroz', 3); let deja = 0; for (let i = 0; i < 400; i++) { const r = R.regatea(s, 'jose', it); if (r.queja) deja++; igual(r.items.some(x => x.id === 'cafe' && x.q === 1), true); igual(R.regatea(s, 'jose', [it[0]], true).items.length, 1); } igual(deja > 330 && deja < 390, true, String(deja)); for (let i = 0; i < 99; i++) { R.ponPrecio(s, 'pan', 9); igual(R.total(s, R.regatea(s, 'camila', [{ id: 'pan', q: 4 }, { id: 'arroz', q: 1 }]).items) <= 60, true); } });
+prueba('La decisión del cliente no cambia al recargar', () => { const s = nueva(); s.dia = 2; for (const id in PRODUCTOS) R.ponPrecio(s, id, 9); const v = s.plan.visitas[2]; R.llega(s, v); const c = JSON.stringify(s); R.llega(s, v); igual(JSON.stringify(s), c); igual(R.valido(s), true); });
+prueba('Rebajar atrae gente y pasarse la espanta, al día siguiente', () => { const mide = f => { let t = 0; for (let n = 1; n < 80; n++) { const s = nueva(n); s.dia = 2; f(s); R.abrir(s); R.cerrar(s); R.nuevoDia(s); t += s.plan.visitas.length; igual(R.valido(s), true); } return t / 79; }; const b = mide(() => {}), r = mide(s => { R.ponPrecio(s, 'salami', -2); R.ponPrecio(s, 'cafe', -2); }), c = mide(s => { for (const id in PRODUCTOS) R.ponPrecio(s, id, 9); }); igual([Math.round(r - b), Math.round(c - b)], [2, -6]); });
+prueba('Una partida publicada gana precios y resumen sin cambiar nada', () => { const s = nueva(); R.abrir(s); R.vender(s, { tx: 1, cli: 'milagros', items: GDD, efectivo: 165 }); const a = JSON.parse(JSON.stringify(s)); delete a.precio; delete a.hoy.din; delete a.hoy.gente; igual(R.valido(a), false); R.completa(a); igual(R.valido(a), true); igual([a.precio, a.hoy.din, a.caja, a.inv, a.fiados], [{}, s.hoy.din, s.caja, s.inv, s.fiados]); R.cerrar(a); for (const d of a.historial) delete d.din; igual(R.semana(a).mas.find(x => x.id === 'arroz'), { id: 'arroz', q: 2, din: 70 }); });
+prueba('Cada pedido hablado dice todos los productos y cantidades, sin confusión', () => { igual(Object.keys(Habla.COSA).sort(), Object.keys(PRODUCTOS).sort()); igual(Object.keys(Habla.DICE).sort(), Object.keys(CLIENTES).sort()); igual(new Set(Object.values(Habla.PISTA)).size, Object.keys(Habla.PISTA).length); for (let n = 1; n < 60; n++) { const s = nueva(n); for (let d = 0; d < 4; d++) { for (const v of s.plan.visitas) { const f = Habla.pedido(v.k, v.items, v.m, s.dia); igual(f, Habla.pedido(v.k, v.items, v.m, s.dia)); igual(/undefined|\{p\}|NaN/.test(f), false, f); const p = v.items.map(i => Habla.parte(v.items, i.id, v.m, s.dia)); igual(p.every(x => x && f.includes(x)), true, f); igual(new Set(p).size, p.length, f); } R.abrir(s); R.cerrar(s); R.nuevoDia(s); } } });
 prueba('Lugares repetidos se rechazan', () => { const s = nueva(); s.lugar[0] = 'aceite'; igual(R.valido(s), false); });
 
 // Simulación: muchas partidas con decisiones al azar; las cuentas deben cuadrar siempre.
@@ -59,9 +66,9 @@ prueba('200 partidas de 15 días: todo cuadra y nadie queda bloqueado', () => {
       if (listo) for (const m in MEJORAS) if (s.caja > MEJORAS[m].precio + 2000) R.comprarMejora(s, m);
       R.abrir(s);
       for (const v of s.plan.visitas.slice()) {
-        s.minuto = v.m; R.revisaNevera(s);
+        s.minuto = v.m; R.revisaNevera(s); R.llega(s, v);
         if (v.abono) igual(R.abonar(s, v.k, Math.min(v.abono, s.fiados[v.k].saldo)).ok, true, 'abono');
-        const items = v.items.filter(i => i.q <= s.inv[i.id].q), t = R.total(items);
+        const items = v.items.filter(i => i.q <= s.inv[i.id].q), t = R.total(s, items);
         const fia = v.modo === 'fiado', acepta = !fia || !listo || s.fiados[v.k].conf > 50;
         if (!items.length || !acepta) { R.siguienteVisita(s, 'vacio'); continue; }
         igual(R.vender(s, { tx: s.tx + 1, cli: v.k, items, efectivo: fia ? Math.min(v.parte, t) : t }).ok, true, 'venta');
@@ -81,6 +88,16 @@ prueba('200 partidas de 15 días: todo cuadra y nadie queda bloqueado', () => {
     }
   }
 });
+// ¿Conviene mover los precios? Mismas partidas con seis maneras de cobrar.
+const modos = { 'del barrio': () => {}, 'todo un paso arriba': s => { for (const id in PRODUCTOS) R.ponPrecio(s, id, 1); }, 'subidas con cuidado': s => { for (const id of ['queso', 'salami', 'aceite', 'leche', 'habichuelas']) R.ponPrecio(s, id, 1); }, 'todo al máximo': s => { for (const id in PRODUCTOS) R.ponPrecio(s, id, 9); }, 'dos rebajas': s => { R.ponPrecio(s, 'salami', -2); R.ponPrecio(s, 'cafe', -2); }, 'todo al costo': s => { for (const id in PRODUCTOS) R.ponPrecio(s, id, -9); } }, gana = {};
+prueba('Subir con cuidado conviene; cobrar al máximo o vender al costo, no', () => {
+  for (const m in modos) { let neto = 0, cli = 0, rep = 0; for (let n = 1; n <= 60; n++) { const s = nueva(n * 31); for (let d = 0; d < 15; d++) {
+    for (const id of R.porReponer(s)) R.comprar(s, id, 1); if (d === 1) modos[m](s); R.abrir(s);
+    for (const v of s.plan.visitas) { R.llega(s, v); if (!v.items.length) R.cambiaRep(s, -1); const it = v.items.filter(i => i.q <= s.inv[i.id].q); if (!it.length) { R.siguienteVisita(s, 'vacio'); continue; } igual(R.vender(s, { tx: s.tx + 1, cli: v.k, items: it, efectivo: R.total(s, it) }).ok, true); if (s.hoy.atendidos % 3 === 1) R.cambiaRep(s, 1); R.siguienteVisita(s, 'atendido'); if (!R.valido(s)) throw Error('descuadre con ' + m); }
+    R.cerrar(s); neto += R.resumen(s).neto; cli += s.hoy.atendidos; R.nuevoDia(s); } rep += s.rep; } gana[m] = [neto / 900, cli / 900, rep / 60].map(x => Math.round(x)); }
+  igual(gana['subidas con cuidado'][0] > gana['del barrio'][0], true, 'cuidado'); igual(gana['todo al máximo'][0] < gana['del barrio'][0], true, 'máximo'); igual(gana['todo al costo'][0] < gana['del barrio'][0], true, 'costo');
+});
+out.push('', 'Precios (ganancia por día, clientes por día, reputación): ' + Object.entries(gana).map(([m, v]) => `${m} ${v.join(' · ')}`).join(' | '));
 out.push('', `Metas cumplidas: ${(metas / 30).toFixed(0)} % · historias por partida: ${cuentos / 200} · deliverys por día: ${(viajes / 3000).toFixed(1)}, dejan RD$${Math.round(envios / viajes)} c/u · días con lluvia: ${(lluvias / 30).toFixed(0)} %`, 'Balance medio (ventas, ganancia, caja, mejoras, clientes):');
 for (const k in medias) if (/día (1|3|5|10|15)$/.test(k)) out.push('  ' + k + ': ' + medias[k][0].map((_, i) => Math.round(medias[k].reduce((a, x) => a + x[i], 0) / medias[k].length * 10) / 10).join(' · '));
 document.getElementById('r').textContent = (fallos ? `FALLAN ${fallos}` : 'TODO BIEN') + `\n\n` + out.join('\n');

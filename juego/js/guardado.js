@@ -3,7 +3,7 @@ const Guardado = (() => {
   const K = 'mi-colmadito-rd', KR = K + '-respaldo', KA = K + '-ajustes';
   const crudo = k => { try { return localStorage.getItem(k); } catch { return null; } };
   const abre = x => { try { return Reglas.completa(JSON.parse(x)); } catch { return null; } };
-  const base = { musica: 4, efectos: 7, tranquilo: false, calma: matchMedia('(prefers-reduced-motion: reduce)').matches, grande: false };
+  const base = { musica: 4, efectos: 7, tranquilo: false, hablados: true, calma: matchMedia('(prefers-reduced-motion: reduce)').matches, grande: false };
   const G = {
     alGuardar: null,
     crudo: () => crudo(K),

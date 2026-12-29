@@ -67,6 +67,10 @@ const BALANCE = {
   dias: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
 };
 
+// Precios del jugador: hasta 50 % más que el del barrio y nunca por debajo del costo.
+// caro = cuánto se nota cada subida; muyCaro = desde ahí se riega la voz; rebaja = pesos rebajados que atraen a un cliente más.
+const PRECIOS = { tope: .5, caro: 2.2, muyCaro: 1.2, rebaja: 15, masGente: 2, menosGente: 6 };
+
 // Decoración: c = colores. Lo que cuesta 0 ya es tuyo.
 const DECORA = {
   pared: { n: 'Paredes', op: {

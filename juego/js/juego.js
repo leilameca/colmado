@@ -54,17 +54,20 @@
   /* ---------- atención ---------- */
   const trasSaludo = v => v.abono && deuda(v.k) ? 'abono' : 'busca';
   function llegaAlMostrador(c) {
-    const v = c.v;
-    act = { c, v, k: c.k, items: v.items.map(i => ({ ...i, h: 0 })), etapa: R.capitulo(s, c.k) ? 'historia' : trasSaludo(v), pac: 1, cambio: {}, frase: saludo(c.k) };
+    const v = c.v; R.llega(s, v);
+    act = { c, v, k: c.k, items: v.items.map(i => ({ ...i, h: 0 })), etapa: R.capitulo(s, c.k) ? 'historia' : trasSaludo(v), pac: 1, cambio: {}, frase: v.queja && v.items.length ? `«¿${din(R.precio(s, v.queja.id))} por ${PRODUCTOS[v.queja.id].n.toLowerCase()}? ${v.queja.deja ? 'Eso lo dejo' : 'Entonces dame menos'}».` : saludo(c.k) };
+    if (!v.items.length) { R.cambiaRep(s, -1); Sonido.toca('error'); aviso(`${CLIENTES[c.k].n}: «¡Qué caro está todo!»`, 'mal'); return despide('vacio', 'sorpresa'); }
     Sonido.toca('llega'); pinta();
   }
   // act = pedido del mostrador; env = pedido de delivery. La pantalla muestra uno a la vez.
   const cur = () => env && (verEnv || !act) ? env : act;
   const hay = (id, a = cur()) => Math.max(0, s.inv[id].q - [act, env].filter(o => o && o !== a).flatMap(o => o.items).filter(i => i.id === id && (i.b || i.h)).reduce((t, i) => t + i.q, 0)); // lo apartado para el otro pedido no se toca
   const preparaEnvio = l => { env = { k: l.k, items: l.items.map(i => ({ ...i, h: 0 })), etapa: 'busca', pac: l.t / ENVIO.prepara, cambio: {}, frase: 'Pedido por teléfono' }; };
+  // El cliente lo dice con sus palabras; los tres primeros enseñan con la lista escrita.
+  const hablado = a => !!a && a === act && aj.hablados && !a.ve && a.etapa === 'busca' && !(s.dia === 1 && s.plan.hechas < 3);
   const libre = i => i.h >= i.q, deuda = k => s.fiados[k].saldo;
   function pagaAhora() { // el billete se ajusta si el pedido cambió
-    const t = R.total(act.items); let p = act.v.paga;
+    const t = R.total(s, act.items); let p = act.v.paga;
     if (p < t) p = BALANCE.billetes.find(b => b >= t) || Math.ceil(t / 1000) * 1000;
     return p;
   }
@@ -78,6 +81,7 @@
     }
     if (!act.items.length) { R.cambiaRep(s, -1); aviso(`${CLIENTES[act.k].n} se fue sin nada.`, 'mal'); return despide('vacio', 'sorpresa'); }
     if (act.items.every(libre)) {
+      if (hablado(act)) { s.tuto.habla = 1; if (!act.fallo) { R.recuerda(s, act.k, 'oido'); act.pac = Math.min(1, act.pac + .15); act.frase = '«¡Eso mismo! Me entendiste a la primera».'; } }
       s.tuto.busca = 1; act.etapa = act.v.modo === 'fiado' ? 'fiado' : 'paga'; act.cambio = {};
       if (act.etapa === 'paga') act.c.pose = 'paga';
     }
@@ -87,7 +91,7 @@
     if (vista === 'ordenar') return A.mueve(id);
     const a = cur(); if (!a || vista || a.etapa !== 'busca') return;
     const it = a.items.find(i => i.id === id), p = PRODUCTOS[id];
-    if (!it) { molesta(.04); Sonido.toca('error'); return aviso(`${p.n}: eso no lo pidió.`); }
+    if (!it) { a.fallo = 1; molesta(.04); Sonido.toca('error'); return aviso(`${p.n}: eso no lo pidió.`); }
     if (libre(it)) return aviso(`${p.n} ya está listo.`);
     if (it.b) return;
     if (hay(id) < it.q) { Sonido.toca('error'); return aviso(`No alcanza: ${p.n}.`, 'mal'); }
@@ -195,8 +199,8 @@
   }
   function enfoca(dt) {
     const general = ['manana', 'cierre', 'ordenar', 'decorar'].includes(vista) || !vista && !act && !env && !gente.some(c => !c.sale);
-    const a = cur(), it = !vista && a && a.etapa === 'busca' && (a.pesa || a.items.find(i => !libre(i) && !i.b));
-    E.camara(dt, aj.calma, vista && vista !== 'llamada' && !general ? null : general, it ? it.id : null);
+    const a = cur(), oye = !vista && hablado(a) && !a.pesa, it = !vista && !oye && a && a.etapa === 'busca' && (a.pesa || a.items.find(i => !libre(i) && !i.b));
+    E.camara(dt, aj.calma, vista && vista !== 'llamada' && !general ? null : general || oye, it ? it.id : null);
   }
   let antesT = 0;
   function cuadro(t) { const dt = Math.min(.1, (t - antesT) / 1000 || 0); antesT = t; paso(dt); if (s) { enfoca(dt); ambiente(dt); } requestAnimationFrame(cuadro); }
@@ -214,8 +218,8 @@
     cuenta() {
       const e = Nube.estado(), campo = (t, id, tipo, ac, v = '') => `<label class="campo"><span class="nota">${t}</span><input type="${tipo}" id="${id}" autocomplete="${ac}" value="${limpio(v)}" maxlength="${tipo === 'email' ? 120 : 72}" required ${ac === 'new-password' ? 'minlength="8"' : ''} ${e === 'vencida' && tipo === 'email' ? 'readonly' : ''}></label>`;
       const enviar = t => '<div id="ctaMsg" role="alert"></div>' + bots(`<button class="bot p" type="submit">${t}</button>`);
-      if (cta.modo === 'clave' && Nube.correo()) return tit('Nueva contraseña', 'cierra') + `<form id="cuenta">${campo('Contraseña nueva, de 8 letras o más', 'clave', 'password', 'new-password')}${enviar('Guardar contraseña')}</form>`;
-      if (cta.modo === 'olvide') return tit('Olvidé mi contraseña', 'modo:entrar') + `<form id="cuenta">${campo('Tu correo', 'correo', 'email', 'username', cta.correo)}${enviar('Enviarme un enlace')}</form>`;
+      if (cta.modo === 'clave' && Nube.correo()) return tit('Nueva contraseña', 'modo:') + `<form id="cuenta">${campo('Contraseña nueva, de 8 letras o más', 'clave', 'password', 'new-password')}${enviar('Guardar contraseña')}</form>`;
+      if (cta.modo === 'olvide') return tit('Olvidé mi contraseña', 'modo:entrar') + (cta.vencio ? av('alerta', 'Ese enlace ya se usó o venció. Pide otro.', 'er') : '<p class="nota">Te enviamos un enlace para poner una contraseña nueva. Tu partida no cambia.</p>') + `<form id="cuenta">${campo('Tu correo', 'correo', 'email', 'username', cta.correo)}${enviar('Enviarme un enlace')}</form>`;
       if (cta.modo === 'borrar') return tit('¿Borrar tu cuenta?', 'modo:') + av('alerta', 'Se borran tu correo y la copia en la nube. No se puede recuperar. La partida de este equipo se queda.', 'er') + bots(bot('Volver', 'modo:', 'p'), bot('Borrar mi cuenta', 'borraCuenta'));
       if (cta.modo === 'salir') return tit('Falta subir tu avance', 'modo:') + av('alerta', 'Tu cuenta no tiene lo último que jugaste. Si sales ahora, la partida se queda en este equipo.', 'er') + bots(bot('Volver', 'modo:', 'p'), bot('Salir y dejarla aquí', 'sal:1'));
       if (e === 'fuera' || e === 'vencida') {
@@ -226,7 +230,7 @@
           (nueva ? `<p class="nota">${NUBE.correo ? '' : 'Anota tu contraseña: todavía no podemos recuperarla. '}Guardamos solo tu correo y tu partida. Si eres menor, pídele permiso a un adulto.</p>` : '');
       }
       return tit('Mi cuenta', 'cierra') + kv([['Correo', limpio(Nube.correo())]]) + av(e === 'lista' ? 'ok' : e === 'red' || e === 'rara' ? 'alerta' : 'caja', `<span id="nube">${textoNube()}</span>`, e === 'lista' ? 'si' : e === 'red' || e === 'rara' ? 'er' : 'in') +
-        (e === 'elegir' ? bots(bot('Elegir partida', 'abre:dos', 'p')) : bots(bot('Guardar ahora en la nube', 'subir', 'p'))) + bots(bot('Cerrar sesión', 'sal'), bot('Borrar cuenta', 'modo:borrar'));
+        (e === 'elegir' ? bots(bot('Elegir partida', 'abre:dos', 'p')) : bots(bot('Guardar ahora en la nube', 'subir', 'p'))) + bots(bot('Cambiar contraseña', 'modo:clave'), bot('Cerrar sesión', 'sal')) + bots(bot('Borrar cuenta', 'modo:borrar'));
     },
     dos() { // dos equipos avanzaron por separado
       const n = Nube.otra(), a = s || Guardado.cargar().s; if (!n || !a) return tit('Tu partida', 'cierra') + '<p>Ya está al día.</p>';
@@ -247,6 +251,8 @@
       if (p.quincena) n.push(av('caja', 'Es quincena: vienen a comprar y a abonar.', 'si'));
       if (p.pelota) n.push(av('estrella', 'Hoy hay juego de pelota. Se venderán refrescos y papitas.'));
       if (p.oferta) n.push(av('sup', `Víctor rebaja ${PRODUCTOS[p.oferta].n.toLowerCase()} un ${BALANCE.descuento * 100} % si llevas dos lotes.`));
+      if (p.gente) n.push(p.gente > 0 ? av('cara', 'Se regó la voz de tus rebajas: hoy viene más gente.', 'si') : av('triste', 'En el barrio dicen que estás caro: hoy viene menos gente.', 'er'));
+      if (s.dia > 1 && !s.tuto.precios) n.push(av('caja', 'Ahora tú pones los precios. Están en Inventario, «Poner precios».', 'si'));
       if (p.lluvia) n.push(av('lluvia', 'Está nublado: puede caer un aguacero y llamarán más.', 'in'));
       if (s.dia > 1 && !s.tuto.envio && p.llamadas.length) n.push(av('tel', 'Wandy tiene su motor listo para hacer delivery. Cuando suene el teléfono, contesta.', 'si'));
       if (baja.length) n.push(av('inv', 'Queda poco: ' + baja.map(i => PRODUCTOS[i].n.toLowerCase()).join(', ') + '.', 'er'));
@@ -257,7 +263,7 @@
     llamada() {
       const l = R.llamada(s); if (!l || l.est !== 'suena') return tit('Al teléfono', 'cierra') + '<p>Ya colgaron.</p>';
       return tit('Al teléfono', 'cierra') + quien(l.k, 'feliz', R.llueve(s) ? LLAMAN_LLUVIA : LLAMAN[l.m % 3]) + `<div class="pedido">${l.items.map(i => `<div class="fila ${s.inv[i.id].q < i.q ? 'falta' : ''}">${E.producto(i.id)}<span>${PRODUCTOS[i.id].n} <em>${cant(i.id, i.q)}</em></span></div>`).join('')}</div>` +
-        kv([['Pedido', din(R.total(l.items))], ['Te queda del envío', din(ENVIO.cobra - ENVIO.wandy)]]) + bots(bot('Se lo mando', 'acepta', 'p'), bot('Ahora no puedo', 'rechaza')) + (s.tuto.envio ? '' : av('sup', 'Prepara el pedido como siempre y mándalo con Wandy. Si sale rápido, hay propina.'));
+        kv([['Pedido', din(R.total(s, l.items))], ['Te queda del envío', din(ENVIO.cobra - ENVIO.wandy)]]) + bots(bot('Se lo mando', 'acepta', 'p'), bot('Ahora no puedo', 'rechaza')) + (s.tuto.envio ? '' : av('sup', 'Prepara el pedido como siempre y mándalo con Wandy. Si sale rápido, hay propina.'));
     },
     decorar() {
       const dib = { matas: [mata(0, 0), '-52 -84 104 96'], banderitas: [[C.rojo, C.ama, C.azul].map((c, i) => pa(`M${i * 30 - 45} -60 h26 l-13 34Z`, c)).join('') + st('M-50 -60 H50', '#4A3F4F', 3), '-54 -80 108 74'], radio: [radio(-.1, -.3, 0), '-46 -62 92 84'] };
@@ -268,28 +274,28 @@
     },
     atencion() {
       if (!cur()) return `<h2>${gente.some(c => !c.sale) ? 'Viene un cliente' : 'Todo tranquilo'}</h2><p class="nota">${R.porReponer(s).length ? 'Buen momento para reponer mercancía.' : 'El reloj corre más rápido mientras esperas.'}</p>${verMeta()}`;
-      const a = cur(), c = CLIENTES[a.k], t = R.total(a.items);
+      const a = cur(), c = CLIENTES[a.k], t = R.total(s, a.items);
       const cab = (ex, d) => quien(a.k, ex, d) + `<div class="pac"><span id="paci">${ico('cara')}</span><div class="barra"><i id="pac"></i></div><span id="pact">Con calma</span></div>`;
       if (a.pesa) {
         const it = a.items.find(i => i.id === a.pesa.id), p = PRODUCTOS[it.id], u = p.granel ? 'lb' : 'unid.';
-        return tit((p.granel ? 'Pesa: ' : 'Cuenta: ') + p.n.toLowerCase(), 'pesaNo') + `<div class="pesa"><div id="dibujo">${dibujo()}</div><div><label class="cant"><input type="text" id="cant" inputmode="decimal" autocomplete="off" maxlength="4" value="${a.pesa.lb}" aria-label="Cantidad de ${p.n.toLowerCase()}"> ${u}</label>Pidió <b>${it.q}</b></div></div>` +
+        return tit((p.granel ? 'Pesa: ' : 'Cuenta: ') + p.n.toLowerCase(), 'pesaNo') + `<div class="pesa"><div id="dibujo">${dibujo()}</div><div><label class="cant"><input type="text" id="cant" inputmode="decimal" autocomplete="off" maxlength="4" value="${a.pesa.lb}" aria-label="Cantidad de ${p.n.toLowerCase()}"> ${u}</label>${hablado(a) ? `Dijo <b>«${Habla.parte(a.items, it.id, a.v.m, s.dia)}»</b>` : `Pidió <b>${it.q}</b>`}</div></div>` +
           (p.granel ? bots(bot('− ½', 'libra:-0.5'), bot('+ ½', 'libra:0.5'), bot('+ 1', 'libra:1')) : bots(bot('− 1', 'libra:-1'), bot('+ 1', 'libra:1'), bot('+ 5', 'libra:5'))) + bots(bot('Buscar', 'pesaSi', 'p'));
       }
-      const lista = a.items.map(i => {
+      const lista = a.items.filter(i => !hablado(a) || i.b || libre(i) || hay(i.id) < i.q).map(i => {
         const p = PRODUCTOS[i.id], q = hay(i.id);
         if (!libre(i) && !i.b && q < i.q) {
           const otro = p.alt.find(x => hay(x) >= i.q && !a.items.some(y => y.id === x));
           return `<div class="fila falta">${E.producto(i.id)}<span>${p.n} <em>${q ? `Pide ${i.q}, quedan ${q}` : 'Agotado'}</em></span>${q ? bot('Dar ' + q, 'dar:' + i.id, 's') : ''}${otro ? bot('Ofrecer ' + PRODUCTOS[otro].n.toLowerCase(), `ofrecer:${i.id},${otro}`, 's') : ''}${bot('Quitar', 'quitar:' + i.id)}</div>`;
         }
-        return `<div class="fila ${libre(i) ? 'ok' : ''}">${E.producto(i.id)}<span>${p.n} <em>${cant(i.id, i.q)}</em></span><b>${a.etapa === 'busca' ? (libre(i) ? 'Listo' : i.b ? 'Voy…' : 'Falta') : din(p.venta * i.q)}</b></div>`;
+        return `<div class="fila ${libre(i) ? 'ok' : ''}">${E.producto(i.id)}<span>${p.n} <em>${cant(i.id, i.q)}</em></span><b>${a.etapa === 'busca' ? (libre(i) ? 'Listo' : i.b ? 'Voy…' : 'Falta') : din(R.precio(s, i.id) * i.q)}</b></div>`;
       }).join('');
-      const pedido = `<div class="pedido">${lista}</div>`;
+      const pedido = `<div class="pedido">${lista}</div>`, oye = hablado(a);
       if (a.etapa === 'historia') {
         const h = R.capitulo(s, a.k); if (!h) { a.etapa = trasSaludo(a.v); return atencion(); }
         return quien(a.k, 'normal', carino(s.vecinos[a.k].a)) + `<p class="cuento">${h.t}</p>` + h.op.map((o, i) => bots(bot(o.t + (R.alcanza(s, o) ? '' : ' (no te queda)'), 'decide:' + i, i ? '' : 'p', !R.alcanza(s, o)))).join('');
       }
       if (a.etapa === 'abono') return cab('feliz', a.k === 'maritza' ? '«Hoy vine a saldar lo mío».' : '«Llegó la quincena, mira lo tuyo».') + kv([['Te debe', din(deuda(a.k))], ['Abona hoy', din(Math.min(a.v.abono, deuda(a.k))), 'fin']]) + bots(bot('Recibir abono', 'abono', 'p'));
-      if (a.etapa === 'busca') return tuto('busca', 2, 'Toca en el local lo que pide el cliente, o búscalo en la lista.') + cab('normal', a.frase) + pedido + (a.lista ? `<div class="rej">${Object.keys(PRODUCTOS).filter(i => a.lista !== 'frio' || PRODUCTOS[i].frio).map(i => `<button class="prod" data-a="toma:${i}">${E.producto(i)}<span><b>${PRODUCTOS[i].n}</b><small>${s.inv[i].q || 'Agotado'}</small></span></button>`).join('')}</div>` : '') + bots(bot(a.lista ? 'Cerrar la lista' : 'Buscar en la lista', 'lista'));
+      if (a.etapa === 'busca') return tuto('busca', 2, 'Toca en el local lo que pide el cliente, o búscalo en la lista.') + cab('normal', oye && c.hola.includes(a.frase) ? carino(s.vecinos[a.k].a) : a.frase) + (oye ? `<p class="cuento" id="dice">${Habla.pedido(a.k, a.items, a.v.m, s.dia)}</p>` + (s.tuto.habla ? '' : '<p class="nota">Toca en el local lo que pidió. Si no lo captas, toca «¿Qué pidió?».</p>') : '') + pedido + (a.lista ? `<div class="rej">${Object.keys(PRODUCTOS).filter(i => a.lista !== 'frio' || PRODUCTOS[i].frio).map(i => `<button class="prod" data-a="toma:${i}">${E.producto(i)}<span><b>${PRODUCTOS[i].n}</b><small>${s.inv[i].q || 'Agotado'}</small></span></button>`).join('')}</div>` : '') + bots(bot(a.lista ? 'Cerrar la lista' : 'Buscar en la lista', 'lista'), oye ? bot('¿Qué pidió?', 'anota') : '');
       if (a.etapa === 'lista') return cab('feliz', 'El pedido está completo.') + pedido + bots(bot('Mandar con Wandy', 'mandar', 'p')) + kv([['Pedido', din(t)], ['Te queda del envío', din(ENVIO.cobra - ENVIO.wandy)]]);
       if (a.etapa === 'paga') {
         const p = pagaAhora(), dev = p - t, x = suma();
@@ -304,7 +310,14 @@
       if (a.etapa === 'parte') return tit('Paga una parte', 'etapa:fiado') + `<p class="nota">${c.n} puede pagar hasta ${din(puede)} ahora.</p><input type="range" id="parte" min="5" max="${puede}" step="5" value="${a.parte}" aria-label="Cuánto paga ahora">` + kv([['Entra a la caja', din(a.parte)], ['Va a la libreta', din(t - a.parte)], ['Nuevo saldo', din(f.saldo + t - a.parte), 'al']]) + bots(bot('Confirmar', 'confirmaParte', 'p'));
       return '';
     },
-    inventario: () => tit('Inventario', 'cierra') + `<div class="rej">${Object.keys(PRODUCTOS).map(id => { const q = s.inv[id].q, b = R.porReponer(s).includes(id); return `<div class="prod ${b ? 'bajo' : ''}">${E.producto(id)}<span><b>${PRODUCTOS[id].n}</b><small>${q ? (b ? 'Quedan ' : '') + q + ' de ' + R.capacidad(s, id) : 'Agotado'}</small></span></div>`; }).join('')}</div>` + kv([['Valor al costo', din(R.valorInventario(s))]]) + bots(bot('Reponer con Víctor', 'abre:suplidores', 'p'), bot('Ordenar el local', 'abre:ordenar')),
+    inventario: () => tit('Inventario', 'cierra') + `<div class="rej">${Object.keys(PRODUCTOS).map(id => { const q = s.inv[id].q, b = R.porReponer(s).includes(id); return `<div class="prod ${b ? 'bajo' : ''}">${E.producto(id)}<span><b>${PRODUCTOS[id].n}</b><small>${q ? (b ? 'Quedan ' : '') + q + ' de ' + R.capacidad(s, id) : 'Agotado'}</small></span></div>`; }).join('')}</div>` + kv([['Valor al costo', din(R.valorInventario(s))]]) + bots(bot('Reponer con Víctor', 'abre:suplidores', 'p')) + bots(bot('Poner precios', 'abre:precios', 's'), bot('Ordenar el local', 'abre:ordenar')),
+    precios() {
+      const r = R.puedePrecio(s), a = R.atrae(s), son = n => `${n} cliente${n > 1 ? 's' : ''}`;
+      const como = id => { const x = R.subida(s, id); return x < 1 ? ['Rebajado', 'baja'] : x === 1 ? ['', ''] : x < PRECIOS.muyCaro ? ['Algo caro', 'algo'] : ['Muy caro', 'caro']; };
+      return tit('Tus precios', 'abre:inventario') + (r.ok ? av(a.gente < 0 ? 'alerta' : 'cara', a.gente ? `Con estos precios vendrá${Math.abs(a.gente) > 1 ? 'n' : ''} ${son(Math.abs(a.gente))} ${a.gente > 0 ? 'más' : 'menos'} al día siguiente.` : 'Si subes mucho, se quejan y compran menos. Si rebajas, viene más gente al día siguiente.', a.gente < 0 ? 'er' : a.gente ? 'si' : 'in') : av('pausa', r.msg)) +
+        Object.keys(PRODUCTOS).map(id => { const [t, c] = como(id), g = R.rango(id), p = R.precio(s, id), n = PRODUCTOS[id].n.toLowerCase(); return `<div class="fila precio ${c}">${E.producto(id)}<span>${PRODUCTOS[id].n} <em>Costo ${din(PRODUCTOS[id].costo)}</em>${t ? `<em class="como">${t}</em>` : ''}</span><button class="bot" data-a="precio:${id},-1" aria-label="Bajar ${n}" ${!r.ok || p <= g.min ? 'disabled' : ''}>−</button><b>${din(p)}</b><button class="bot" data-a="precio:${id},1" aria-label="Subir ${n}" ${!r.ok || p >= g.max ? 'disabled' : ''}>+</button></div>`; }).join('') +
+        (r.ok && Object.keys(s.precio).length ? bots(bot('Volver a los precios del barrio', 'precios0')) : '');
+    },
     ordenar: () => tit('Ordenar el local', 'cierra') + av('inv', marca ? `${PRODUCTOS[marca].n}: ahora toca con cuál lo cambias.` : 'Toca un producto, aquí o en el local, y luego otro para cambiarlos de lugar.', 'in') +
       ZONAS.map(([n, a, b]) => `<h3>${n}</h3><div class="rej">${s.lugar.slice(a, b).map(id => `<button class="prod ${marca === id ? 'on' : ''}" data-a="mueve:${id}" aria-pressed="${marca === id}" ${marca && !!PRODUCTOS[marca].frio !== !!PRODUCTOS[id].frio ? 'disabled' : ''}>${E.producto(id)}<span><b>${PRODUCTOS[id].n}</b></span></button>`).join('')}</div>`).join('') + bots(bot('Listo', 'cierra', 'p')),
     suplidores() {
@@ -335,7 +348,7 @@
     pausa: () => tit('Pausa') + av('pausa', 'El tiempo está detenido. Todo sigue donde lo dejaste.', 'in') + verMeta() + bots(bot('Seguir', 'cierra', 'p')) + bots(bot('Ajustes', 'abre:ajustes'), bot('Guardar', 'guardar')) + (Nube.activa ? bots(bot(Nube.correo() ? 'Mi cuenta' : 'Entrar o crear cuenta', 'cuenta')) : '') + bots(bot('Salir al menú', 'salir')),
     ajustes() {
       const rango = (t, k) => `<label class="ajuste">${t}<input type="range" min="0" max="10" value="${aj[k]}" data-j="${k}"></label>`, chk = (t, k) => `<label class="ajuste">${t}<input type="checkbox" ${aj[k] ? 'checked' : ''} data-j="${k}"></label>`;
-      return tit('Ajustes', 'abre:' + (s ? 'pausa' : 'menu')) + rango('Música', 'musica') + rango('Efectos', 'efectos') + chk('Modo tranquilo', 'tranquilo') + chk('Reducir movimiento', 'calma') + chk('Texto grande', 'grande') + '<p class="nota">En modo tranquilo los clientes esperan mucho más. ' + (Nube.correo() ? 'Tu partida se guarda en este equipo y en tu cuenta.' : 'Tu partida se guarda solo en este equipo.') + '</p>';
+      return tit('Ajustes', 'abre:' + (s ? 'pausa' : 'menu')) + rango('Música', 'musica') + rango('Efectos', 'efectos') + chk('Modo tranquilo', 'tranquilo') + chk('Pedidos hablados', 'hablados') + chk('Reducir movimiento', 'calma') + chk('Texto grande', 'grande') + '<p class="nota">En modo tranquilo los clientes esperan mucho más. ' + (Nube.correo() ? 'Tu partida se guarda en este equipo y en tu cuenta.' : 'Tu partida se guarda solo en este equipo.') + '</p>';
     },
     semana() {
       const w = R.semana(s); if (!w) return tit('Tu semana', 'cierra') + '<p>Cierra tu primer día y aquí verás cómo va la semana.</p>';
@@ -402,7 +415,7 @@
     if (da) { const n = [...document.querySelectorAll('[data-a],#parte,#nombre,#cant')].find(e => (e.dataset.a || e.id) === da && !e.disabled); (n || p).focus({ preventScroll: true }); }
     E.refrescaDefs();
   }
-  function abre(v) { vista = v; marca = prueba = null; diaVe = 0; if (v === 'semana') $('avisos').textContent = ''; if (v !== 'fiados') historia = null; pinta(); }
+  function abre(v) { vista = v; marca = prueba = null; diaVe = 0; if (v === 'semana' || v === 'precios') $('avisos').textContent = ''; if (v !== 'fiados') historia = null; pinta(); }
   function cierra() { vista = !s ? 'menu' : s.fase === 'preparar' ? 'manana' : s.fase === 'cerrado' ? 'cierre' : null; historia = marca = prueba = null; pinta(); }
   function entra(nuevo) { E.suelta(true); for (const c of gente) E.quita(c); s = nuevo; gente = []; act = null; sig = s.plan.hechas; luzFuera = R.sinLuz(s); mojado = R.llueve(s); env = null; verEnv = false; const l = R.llamada(s); if (l && l.est === 'prepara') preparaEnvio(l); cierra(); E.encuadra(); }
   function alMenu() { for (const c of gente) E.quita(c); gente = []; act = env = null; s = null; mojado = false; E.clima(0, false); Sonido.lluvia(false); previa = Guardado.cargar(); vista = 'menu'; E.calle(previa.s || { avatar: 'duena' }); E.luz(480, false); pinta(); E.encuadra(); }
@@ -422,14 +435,15 @@
     avatar(k) { borrador.nombre = $('nombre').value; borrador.avatar = k; borrador.piel = borrador.camisa = null; pinta(); },
     tono(c, i) { borrador.nombre = $('nombre').value; borrador[c] = (c === 'piel' ? PIELES : CAMISAS)[i]; pinta(); },
     empezar() { borrador.nombre = $('nombre').value.trim() || 'Mi Colmadito'; entra(R.nueva({ ...borrador, semilla: SEMILLA || Date.now() | 0 })); guarda(); },
-    abrir() { s.tuto.abre = s.tuto.nuevos = 1; R.abrir(s); sig = 0; vista = null; Sonido.toca('llega'); guarda(); pinta(); },
+    abrir() { s.tuto.abre = s.tuto.nuevos = 1; if (s.dia > 1) s.tuto.precios = 1; R.abrir(s); sig = 0; vista = null; Sonido.toca('llega'); guarda(); pinta(); },
     siguiente() { if (s.dia === 1) s.tuto.mejora = s.tuto.repone = 1; R.nuevoDia(s); sig = 0; guarda(); cierra(); },
     guardar() { guarda(); if (!guardaMal) aviso('Partida guardada.', 'bien'); }, salir() { guarda(); alMenu(); },
+    anota() { if (act) act.ve = 1; pinta(); },
     toma, lista() { const act = cur(); act.lista = act.lista ? '' : 'todo'; pinta(); },
     libra(n) { const o = cur().pesa; o.lb = Math.max(0, Math.min(99, o.lb + +n)); Sonido.toca('pone'); pinta(); }, pesaNo() { cur().pesa = null; pinta(); },
     pesaSi() {
       const act = cur(), it = act.items.find(i => i.id === act.pesa.id), u = PRODUCTOS[it.id].granel ? ' lb' : '';
-      if (act.pesa.lb !== it.q) { molesta(.03); Sonido.toca('error'); return aviso(`Pidió ${it.q}${u} y pusiste ${act.pesa.lb}${u}.`, 'mal'); }
+      if (act.pesa.lb !== it.q) { const h = hablado(act); act.fallo = 1; molesta(.03); Sonido.toca('error'); return aviso(h ? 'Esa no es la cantidad. Fíjate en cómo lo dijo.' : `Pidió ${it.q}${u} y pusiste ${act.pesa.lb}${u}.`, 'mal'); }
       Sonido.toca('toque'); manda(it);
     },
     mueve(id) {
@@ -448,8 +462,8 @@
       logro(antes); premia(); guarda(); pinta();
     },
     moneda(m) { act.cambio[m] = (act.cambio[m] || 0) + 1; Sonido.toca('moneda'); pinta(); }, borrar() { act.cambio = {}; pinta(); },
-    cobrar() { const t = R.total(act.items); if (suma() !== pagaAhora() - t) return; cobra(t); },
-    etapa(e) { act.etapa = e; pinta(); }, parte() { act.parte = Math.min(act.v.parte, R.total(act.items) - 5); act.etapa = 'parte'; pinta(); },
+    cobrar() { const t = R.total(s, act.items); if (suma() !== pagaAhora() - t) return; cobra(t); },
+    etapa(e) { act.etapa = e; pinta(); }, parte() { act.parte = Math.min(act.v.parte, R.total(s, act.items) - 5); act.etapa = 'parte'; pinta(); },
     confirmaParte: () => cobra(act.parte), fiar: () => cobra(0),
     nofiar() { const k = act.k; s.tuto.fiado = 1; if (s.fiados[k].conf >= 80) { R.cambiaRep(s, -2); aviso('Le dolió la desconfianza: reputación − 2.', 'mal'); } aviso(CLIENTES[k].no || 'Se fue sin comprar.'); despide('rechazado', 'normal'); },
     comprar(id, n) { const r = R.comprar(s, id, +n); if (!r.ok) return aviso(r.msg, 'mal'); s.tuto.repone = 1; Sonido.toca('caja'); aviso(`Llegó: ${r.n} de ${PRODUCTOS[id].n.toLowerCase()}`, 'bien'); if (s.mejoras.estante) E.mira(); guarda(); pinta(); },
@@ -463,6 +477,8 @@
     },
     deco(t, o) { if (R.tieneDeco(s, t, o)) { R.decorar(s, t, o); prueba = null; guarda(); } else prueba = prueba && prueba[0] === t && prueba[1] === o ? null : [t, o]; pinta(); },
     compraDeco() { if (!prueba) return; const [t, o] = prueba, r = R.decorar(s, t, o); if (!r.ok) return aviso(r.msg, 'mal'); prueba = null; Sonido.toca('logro'); aviso(`${DECORA[t].n}: ${DECORA[t].op[o].n.toLowerCase()}. ¡Quedó bonito!`, 'bien'); guarda(); pinta(); },
+    precio(id, n) { const r = R.ponPrecio(s, id, +n); if (!r.ok) return aviso(r.msg, 'mal'); guarda(); pinta(); },
+    precios0() { for (const id of Object.keys(s.precio)) R.ponPrecio(s, id, 0); guarda(); pinta(); },
     verDia(n) { diaVe = +n; pinta(); },
     historia(k) { historia = k || null; pinta(); },
     pedir(k) { const antes = { ...s.logros }, r = R.pedirAbono(s, k); if (!r.ok) return aviso(r.msg); aviso(r.monto ? `${CLIENTES[k].n} abonó ${din(r.monto)}.` : `${CLIENTES[k].n}: «Dame un chancecito».`, r.monto ? 'bien' : ''); if (r.monto) Sonido.toca('caja'); logro(antes); premia(); guarda(); pinta(); },
@@ -489,8 +505,8 @@
     const b = e.target.querySelector('[type=submit]'), msg = (t, c = 'er') => { const m = $('ctaMsg'); if (m) m.innerHTML = av(c === 'er' ? 'alerta' : 'ok', t, c); }; if (b.disabled) return;
     const correo = $('correo') ? $('correo').value.trim() : '', clave = $('clave') ? $('clave').value : '', nueva = !!$('clave') && $('clave').autocomplete === 'new-password'; cta.correo = correo; b.disabled = true;
     let r;
-    if (cta.modo === 'olvide') { r = await Nube.olvide(correo); msg(r.msg, r.ok ? 'si' : 'er'); b.disabled = false; return; }
-    if (cta.modo === 'clave') { r = await Nube.cambiaClave(clave); if (r.ok) { cta.modo = ''; aviso('Contraseña cambiada.', 'bien'); return abre('cuenta'); } msg(r.msg); b.disabled = false; return; }
+    if (cta.modo === 'olvide') { cta.vencio = false; r = await Nube.olvide(correo); msg(r.msg, r.ok ? 'si' : 'er'); b.disabled = false; return; }
+    if (cta.modo === 'clave') { r = await Nube.cambiaClave(clave); if (r.ok) { cta.modo = ''; aviso('Contraseña cambiada.', 'bien'); abre('cuenta'); return trasNube(await Nube.revisa()); } msg(r.msg); b.disabled = false; return; }
     if (s) guarda();
     r = await Nube.entra(correo, clave, nueva); b.disabled = false;
     if (!r.ok) return msg(r.msg, r.espera ? 'si' : 'er');
@@ -504,10 +520,12 @@
   function aplicaAjustes() { document.documentElement.classList.toggle('calma', aj.calma); document.documentElement.classList.toggle('grande', aj.grande); Sonido.ajusta(aj); }
 
   const SEMILLA = +new URLSearchParams(location.search).get('semilla') || 0; // para repetir una partida en pruebas
-  window.verJuego = () => JSON.parse(JSON.stringify({ s, vista, fila: gente.map(c => [c.k, c.sale ? 'sale' : 'fila', +c.y.toFixed(1)]), ll: s && R.llamada(s), env: !!env, otro: !!act && cur() === env, act: s && cur() && (a => ({ k: a.k, etapa: a.etapa, envio: a === env, items: a.items.map(i => ({ ...i, hay: hay(i.id) })), pac: a.pac, pesa: a.pesa, paga: a === act && a.items.length ? pagaAhora() : 0, total: R.total(a.items) }))(cur()) })); // solo lectura
+  window.verJuego = () => JSON.parse(JSON.stringify({ s, vista, fila: gente.map(c => [c.k, c.sale ? 'sale' : 'fila', +c.y.toFixed(1)]), ll: s && R.llamada(s), env: !!env, otro: !!act && cur() === env, act: s && cur() && (a => ({ k: a.k, etapa: a.etapa, envio: a === env, items: a.items.map(i => ({ ...i, hay: hay(i.id) })), pac: a.pac, pesa: a.pesa, paga: a === act && a.items.length ? pagaAhora() : 0, total: R.total(s, a.items), habla: hablado(a) }))(cur()) })); // solo lectura
   aplicaAjustes(); alMenu(); requestAnimationFrame(cuadro);
   if (Nube.activa) (async () => {
     const e = await Nube.delEnlace(); if (e === 'clave') { cta.modo = 'clave'; return abre('cuenta'); }
+    if (e === 'vencio' && !Nube.correo()) { cta.modo = 'olvide'; cta.vencio = true; return abre('cuenta'); }
+    if (e === 'vencio') aviso('Ese enlace ya se usó o venció.', 'mal'); if (e === 'otra') aviso('Ese enlace es de otra cuenta. Cierra sesión y ábrelo de nuevo.', 'mal');
     if (!Nube.correo()) return; buscando = Nube.revisa(); const r = await buscando; buscando = false; trasNube(r);
   })();
 })();

@@ -209,3 +209,7 @@ form { display: grid; gap: 10px; }
 .semana button:hover i { background: #4F8468; } .semana .on i { background: var(--verde); } .semana .on span { color: var(--tinta); font-weight: 900; }
 .kv small { display: block; color: var(--suave); font-size: .84rem; }
 @media (max-height: 620px) and (orientation: landscape) { .semana { height: 104px; } }
+.precio > span { min-width: 0; } .precio .bot { flex: 0 0 46px; padding: 0; font-size: 1.3rem; } .precio > b { min-width: 74px; text-align: center; } .precio em { display: block; font-size: .84rem; line-height: 1.2; } .precio { padding: 5px 8px 7px 6px; }
+.precio.baja .como { color: var(--verde); font-weight: 800; } .precio.algo .como { color: #7A4E00; font-weight: 800; } .precio.caro .como { color: var(--alerta); font-weight: 800; }
+@media (max-height: 620px) and (orientation: landscape) { .precio { gap: 6px; } .precio .pic { width: 28px; } .precio > b { min-width: 66px; } html.grande .precio .pic { display: none; } html.grande .precio { padding-left: 10px; } }
+.pedido:empty { display: none; } .pesa > div:last-child { max-width: 55%; }
