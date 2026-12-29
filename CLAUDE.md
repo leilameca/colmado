@@ -28,14 +28,15 @@ Documento base: `Mi_Colmadito_RD_GDD.md` (en Descargas de la PC de Leilany; no e
 - Dos pedidos a la vez: `act` es el del mostrador y `env` el de delivery; `cur()` da el que se ve en pantalla.
 - `js/nube.js` cuenta opcional y copia de la partida (`nube/supabase.sql`); `js/cuenta-config.js` vacío = sin cuentas. El guardado
   del equipo manda y ante dos avances distintos se pregunta. Solo la clave pública va en el código. Probar: `node juego/pruebas/cuentas.js 1440x900 CARPETA 5181`.
+- `s.historial` guarda 30 días; `Reglas.semana` arma el resumen de lunes a domingo. Los días viejos solo traen ventas, neto y caja.
 - Productos y clientes nuevos van al final de `PRODUCTOS` y `LUGARES`.
 - El barrio (motores, dominó, perro, lluvia) está en `Escena.vida` y `Escena.clima`. No cambia cuentas.
 
 ## Ideas (de las diez propuestas el 2026-12-28)
 
-- Hechas: cámara del celular (1), meta del día (3), vecinos con historia (4), decorar (6), más clientes y productos (7), barrio vivo con lluvia (8) y delivery (10).
+- Hechas: cámara del celular (1), meta del día (3), vecinos con historia (4), decorar (6), más clientes y productos (7), barrio vivo con lluvia (8), resumen semanal (9) y delivery (10).
 - Leilany pidió la 6, la 8 y la 10 el 2026-12-28: con eso adelantó el delivery y la lluvia, que el GDD dejaba para después.
-- Pendientes, sin aprobar todavía: pedidos hablados, precios puestos por el jugador, resumen semanal.
+- Pendientes, sin aprobar todavía: pedidos hablados, precios puestos por el jugador.
 
 ## Skills del proyecto (`.claude/skills/`)
 

@@ -203,3 +203,9 @@ button.prod:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-height: 620px) and (orientation: landscape) { #panel[data-v=manana] > .tit { order: -2; } #panel[data-v=manana] > .bots { order: -1; } }
 form { display: grid; gap: 10px; }
 .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .dos > div { display: grid; gap: 6px; align-content: space-between; }
+.semana { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); height: 132px; padding: 10px 6px 4px; border-radius: 14px; background: var(--fila); }
+.semana > * { display: grid; grid-template-rows: 1fr 22px; justify-items: center; align-items: end; min-width: 0; padding: 0; background: none; border-radius: 10px; }
+.semana i { display: block; width: 22px; background: #7FA58D; border-radius: 4px 4px 0 0; grid-row: 1; } .semana span { grid-row: 2; font-size: .8rem; color: var(--suave); }
+.semana button:hover i { background: #4F8468; } .semana .on i { background: var(--verde); } .semana .on span { color: var(--tinta); font-weight: 900; }
+.kv small { display: block; color: var(--suave); font-size: .84rem; }
+@media (max-height: 620px) and (orientation: landscape) { .semana { height: 104px; } }

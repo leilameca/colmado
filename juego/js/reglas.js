@@ -305,8 +305,23 @@ const Reglas = (() => {
     if (s.plan.pelota) s.logros.pelota = 1;
     const premio = revisaMeta(s);
     s.hoy.sube = subirNivel(s);
-    const r = resumen(s); s.historial.push({ dia: s.dia, ventas: r.ventas, neto: r.neto, caja: s.caja }); if (s.historial.length > 30) s.historial.shift();
+    const r = resumen(s); s.historial.push(delDia(s)); if (s.historial.length > 30) s.historial.shift();
     return { ok: true, ...r, premioAhora: premio };
+  }
+  // Lo que se recuerda de cada día. Las partidas viejas solo traen ventas, neto y caja.
+  const delDia = s => { const r = resumen(s); return { dia: s.dia, ventas: r.ventas, neto: r.neto, caja: s.caja, rep: s.rep, atendidos: r.atendidos, idos: r.idos, fiado: r.fiado, abonos: r.abonos, viajes: r.viajes, unid: { ...r.unid } }; };
+  const semanaDe = dia => Math.ceil(dia / 7);
+  // La última semana terminada; si todavía no hay ninguna, lo que va de la primera.
+  function semana(s) {
+    const ult = s.historial[s.historial.length - 1]; if (!ult) return null;
+    const n = Math.max(1, Math.floor(ult.dia / 7)), de = x => s.historial.filter(d => semanaDe(d.dia) === x), dias = de(n), previa = de(n - 1), det = dias.filter(d => d.unid);
+    const suma = (l, c) => l.reduce((a, d) => a + (d[c] || 0), 0), unid = {};
+    if (!dias.length) return null;
+    for (const d of det) for (const id in d.unid) if (PRODUCTOS[id]) unid[id] = (unid[id] || 0) + d.unid[id];
+    const mas = Object.keys(unid).map(id => ({ id, q: unid[id], din: unid[id] * PRODUCTOS[id].venta })).sort((a, b) => b.din - a.din).slice(0, 3);
+    const fin = dias[dias.length - 1], repAntes = n === 1 ? BALANCE.repInicial : previa.length ? previa[previa.length - 1].rep : undefined;
+    return { n, dias, completa: dias.length === 7, desde: det.length < dias.length ? (det[0] || {}).dia || 0 : 1, ventas: suma(dias, 'ventas'), neto: suma(dias, 'neto'), atendidos: suma(det, 'atendidos'), fiado: suma(det, 'fiado'), abonos: suma(det, 'abonos'), viajes: suma(det, 'viajes'), mas,
+      mejor: dias.reduce((a, d) => d.ventas > a.ventas ? d : a), rep: fin.rep, repAntes, antes: previa.length === 7 ? { ventas: suma(previa, 'ventas'), neto: suma(previa, 'neto') } : null };
   }
   function resumen(s) {
     const h = s.hoy, bruto = h.ventas - h.costo;
@@ -340,6 +355,7 @@ const Reglas = (() => {
     if (s.plan) { if (s.plan.llamadas === undefined) s.plan.llamadas = []; if (s.plan.lluvia === undefined) s.plan.lluvia = null; }
     if (s.meta === undefined) s.meta = null; // la primera meta llega al día siguiente
     for (const [k, v] of Object.entries(hoyVacio())) if (s.hoy[k] === undefined) s.hoy[k] = v;
+    const h = Array.isArray(s.historial) && s.historial[s.historial.length - 1]; if (h && s.fase === 'cerrado' && h.dia === s.dia && !h.unid) s.historial[s.historial.length - 1] = delDia(s);
     return s;
   }
 
@@ -361,5 +377,5 @@ const Reglas = (() => {
     } catch { return false; }
   }
 
-  return { nueva, total, capacidad, valorInventario, porCobrar, equipos, patrimonio, cambiaRep, esQuincena, vender, abonar, pedirAbono, precioCompra, comprar, puedeMejora, comprarMejora, planear, abrir, siguienteVisita, sinLuz, aguante, revisaNevera, cerrar, resumen, nuevoDia, porReponer, avance, revisaMeta, amigo, recuerda, capitulo, alcanza, decide, tieneDeco, decorar, llueve, llamada, tocaLlamar, contesta, pierdeLlamada, mandar, regresa, mover, completa, valido, azar };
+  return { nueva, total, capacidad, valorInventario, porCobrar, equipos, patrimonio, cambiaRep, esQuincena, vender, abonar, pedirAbono, precioCompra, comprar, puedeMejora, comprarMejora, planear, abrir, siguienteVisita, sinLuz, aguante, revisaNevera, cerrar, resumen, semana, nuevoDia, porReponer, avance, revisaMeta, amigo, recuerda, capitulo, alcanza, decide, tieneDeco, decorar, llueve, llamada, tocaLlamar, contesta, pierdeLlamada, mandar, regresa, mover, completa, valido, azar };
 })();

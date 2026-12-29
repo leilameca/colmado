@@ -4,7 +4,7 @@
   const din = n => (n < 0 ? '− ' : '') + 'RD$' + Math.abs(n).toLocaleString('en-US');
   const limpio = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const COLA = [4.05, 5.35, 6.55];
-  let s = null, vista = 'menu', gente = [], sig = 0, act = null, aj = Guardado.ajustes(), luzFuera = false, previa = null, borrador = null, elegida = 'estante', historia = null, marca = null, prueba = null, env = null, verEnv = false, timbre = 0, mojado = false, guardadoHace = 0, guardaMal = false, cta = { modo: 'crear', correo: '' }, buscando = false;
+  let s = null, vista = 'menu', gente = [], sig = 0, act = null, aj = Guardado.ajustes(), luzFuera = false, previa = null, borrador = null, elegida = 'estante', historia = null, marca = null, prueba = null, env = null, verEnv = false, timbre = 0, mojado = false, guardadoHace = 0, guardaMal = false, cta = { modo: 'crear', correo: '' }, buscando = false, diaVe = 0;
 
   /* ---------- piezas de pantalla ---------- */
   const bot = (t, a, c = '', off = false) => `<button class="bot ${c}" data-a="${a}" ${off ? 'disabled' : ''}>${t}</button>`;
@@ -321,7 +321,7 @@
     },
     finanzas() {
       const h = R.resumen(s), n = BALANCE.nivel2;
-      return tit('Finanzas', 'cierra') + '<h3>Caja de hoy</h3>' + kv([['Al abrir', din(h.cajaInicio)], ['Ventas cobradas', '+ ' + din(h.cobrado)], ['Abonos', '+ ' + din(h.abonos)], h.aporte && ['Ayuda familiar', '+ ' + din(h.aporte)], h.premio && ['Premio de la meta', '+ ' + din(h.premio)], h.envios && ['Envíos y propinas', '+ ' + din(h.envios)], ['Mercancía', din(-h.compras)], h.mejoras && ['Mejoras y decoración', din(-h.mejoras)], ['Gastos', din(-h.gastos)], ['En caja', din(s.caja), 'fin']]) +
+      return tit('Finanzas', 'cierra') + (s.historial.length ? `<button class="franja" data-a="abre:semana">${ico('fin')}<span>${s.historial[s.historial.length - 1].dia < 7 ? 'Cómo va tu primera semana' : 'Tu última semana completa'}</span><b>Ver</b></button>` : '') + '<h3>Caja de hoy</h3>' + kv([['Al abrir', din(h.cajaInicio)], ['Ventas cobradas', '+ ' + din(h.cobrado)], ['Abonos', '+ ' + din(h.abonos)], h.aporte && ['Ayuda familiar', '+ ' + din(h.aporte)], h.premio && ['Premio de la meta', '+ ' + din(h.premio)], h.envios && ['Envíos y propinas', '+ ' + din(h.envios)], ['Mercancía', din(-h.compras)], h.mejoras && ['Mejoras y decoración', din(-h.mejoras)], ['Gastos', din(-h.gastos)], ['En caja', din(s.caja), 'fin']]) +
         '<h3>Lo que vale tu negocio</h3>' + kv([['Caja', din(s.caja)], ['Mercancía', din(R.valorInventario(s))], ['Equipos', din(R.equipos(s))], ['Fiados por cobrar', din(R.porCobrar(s))], ['Patrimonio', din(R.patrimonio(s)), 'fin']]) +
         (s.nivel === 1 ? `<p class="nota">Para llegar a «Mi colmadito»: patrimonio de ${din(n.patrimonio)}, reputación ${n.rep} y ${n.mejoras} mejoras.</p>` : '') +
         `<h3>Logros</h3><p class="nota">${Object.keys(LOGROS).map(l => (s.logros[l] ? '✓ ' : '○ ') + LOGROS[l]).join(' · ')}</p>`;
@@ -337,11 +337,25 @@
       const rango = (t, k) => `<label class="ajuste">${t}<input type="range" min="0" max="10" value="${aj[k]}" data-j="${k}"></label>`, chk = (t, k) => `<label class="ajuste">${t}<input type="checkbox" ${aj[k] ? 'checked' : ''} data-j="${k}"></label>`;
       return tit('Ajustes', 'abre:' + (s ? 'pausa' : 'menu')) + rango('Música', 'musica') + rango('Efectos', 'efectos') + chk('Modo tranquilo', 'tranquilo') + chk('Reducir movimiento', 'calma') + chk('Texto grande', 'grande') + '<p class="nota">En modo tranquilo los clientes esperan mucho más. ' + (Nube.correo() ? 'Tu partida se guarda en este equipo y en tu cuenta.' : 'Tu partida se guarda solo en este equipo.') + '</p>';
     },
+    semana() {
+      const w = R.semana(s); if (!w) return tit('Tu semana', 'cierra') + '<p>Cierra tu primer día y aquí verás cómo va la semana.</p>';
+      const tope = Math.max(1, ...w.dias.map(d => d.ventas)), ve = w.dias.find(d => d.dia === diaVe) || w.mejor;
+      const compara = (a, b) => { const p = b > 0 ? Math.round((a - b) / b * 100) : a > b ? 1 : a < b ? -1 : 0; return p ? `${b > 0 ? Math.abs(p) + ' % ' : ''}${p > 0 ? 'más' : 'menos'} que la semana pasada` : 'Igual que la semana pasada'; };
+      const linea = (t, v, d, c) => [t + (d ? `<small>${d}</small>` : ''), v, c], rep = w.rep === undefined || w.repAntes === undefined ? '' : w.rep === w.repAntes ? 'Igual que al empezar' : `${w.rep > w.repAntes ? 'Subió' : 'Bajó'} ${Math.abs(w.rep - w.repAntes)}`;
+      const deben = Object.keys(CLIENTES).filter(k => deuda(k)).sort((a, b) => deuda(b) - deuda(a)), desde = w.desde > 1 ? `<p class="nota">Contado desde el día ${w.desde}.</p>` : '';
+      return tit(`Tu semana ${w.n}`, 'cierra') + (w.completa ? '' : `<p class="nota">Llevas ${w.dias.length} de 7 días. El domingo verás el resumen completo.</p>`) + '<h3>Ventas de cada día</h3>' +
+        `<div class="semana">${diasBarra(w, tope, ve)}</div><p class="nota" id="diaVe"><b>${diaSemana(ve.dia)}${ve === w.mejor ? ', tu mejor día' : ''}:</b> vendiste ${din(ve.ventas)} y ${ve.neto < 0 ? 'perdiste' : 'ganaste'} ${din(Math.abs(ve.neto))}.</p>` +
+        kv([linea('Vendiste', din(w.ventas), w.antes && compara(w.ventas, w.antes.ventas)), linea(w.neto < 0 ? 'Perdiste' : 'Ganaste', din(Math.abs(w.neto)), w.antes && compara(w.neto, w.antes.neto), w.neto < 0 ? 'al' : 'fin'), w.rep !== undefined && linea('Reputación', `${fama(w.rep)} · ${w.rep}`, rep)]) +
+        (w.mas.length ? '<h3>Lo que más dinero movió</h3>' + desde + w.mas.map(x => `<div class="fila">${E.producto(x.id)}<span>${PRODUCTOS[x.id].n} <em>${cant(x.id, x.q)}</em></span><b>${din(x.din)}</b></div>`).join('') : '') +
+        (w.desde ? '<h3>Clientes y fiados</h3>' + desde + kv([['Clientes atendidos', w.atendidos], w.viajes && ['Viajes de delivery', w.viajes], ['Fiaste', din(w.fiado)], ['Te abonaron', din(w.abonos)]]) : '') +
+        '<h3>Quién te debe ahora</h3>' + (deben.length ? kv([...deben.slice(0, 3).map(k => [CLIENTES[k].n, din(deuda(k))]), ['En total', din(R.porCobrar(s)), 'al']]) : '<p class="nota">Nadie te debe. ¡Libreta limpia!</p>') +
+        (s.fase === 'cerrado' ? bots(bot('Día siguiente', 'siguiente', 'p')) : '');
+    },
     cierre() {
       const h = R.resumen(s), baja = R.porReponer(s);
       return tit(`Cierre del día ${s.dia}`) + (h.sube ? av('estrella', '¡Subiste de nivel! Ahora eres «Mi colmadito».', 'si') : '') + kv([['Clientes atendidos', `${h.atendidos} de ${h.atendidos + h.idos}`], ['Ventas', din(h.ventas)], ['Costo de lo vendido', din(-h.costo)], h.envios && [`Delivery (${h.viajes} viaje${h.viajes > 1 ? 's' : ''})`, '+ ' + din(h.envios)], ['Gastos del local', din(-h.gastos)], h.perdidas && ['Mercancía dañada o regalada', din(-h.perdidas), 'al'], [h.neto < 0 ? 'Pérdida del día' : 'Ganancia del día', din(h.neto), h.neto < 0 ? 'al' : 'fin']]) +
         kv([['Fiado hoy', din(h.fiado)], h.abonos && ['Abonos recibidos', din(h.abonos)], ['Reputación', `${fama(s.rep)} · ${s.rep}`], ['Caja', din(s.caja)]]) + verMeta() + (baja.length ? av('inv', 'Mañana repón: ' + baja.map(i => PRODUCTOS[i].n.toLowerCase()).join(', ') + '.', 'in') : '') +
-        bots(bot('Día siguiente', 'siguiente', 'p')) + bots(bot('Reponer', 'abre:suplidores', baja.length ? 's' : ''), bot('Ver mejoras', 'abre:mejoras')) +
+        (s.dia % 7 ? '' : bots(bot('Ver cómo fue tu semana', 'abre:semana', 's'))) + bots(bot('Día siguiente', 'siguiente', 'p')) + bots(bot('Reponer', 'abre:suplidores', baja.length ? 's' : ''), bot('Ver mejoras', 'abre:mejoras')) +
         (Nube.estado() === 'fuera' && (s.dia === 1 || s.dia % 5 === 0) ? `<button class="franja" data-a="cuenta">${ico('ok')}<span>¿Quieres seguir en otro equipo?</span><b>Crear cuenta</b></button>` : '');
     }
   };
@@ -360,6 +374,8 @@
     if (r === 'bajada') { aviso('Trajimos la partida de tu cuenta.', 'bien'); if (s) { entra(Guardado.cargar().s); if (!vista) abre('pausa'); } else alMenu(); return true; }
     return false;
   }
+  // Barras de ventas: cada una se toca para ver su día; los días que faltan quedan vacíos.
+  const diasBarra = (w, tope, ve) => Array.from({ length: 7 }, (_, i) => (w.n - 1) * 7 + i + 1).map(n => { const d = w.dias.find(x => x.dia === n), t = diaSemana(n); return d ? `<button data-a="verDia:${n}" class="${d === ve ? 'on' : ''}" aria-pressed="${d === ve}" aria-label="${t}: ventas ${din(d.ventas)}" title="${t}: ${din(d.ventas)}"><i style="height:${Math.max(3, d.ventas / tope * 100)}%"></i><span>${t.slice(0, 3)}</span></button>` : `<div><span>${t.slice(0, 3)}</span></div>`; }).join('');
   const PIELES = ['#5C3626', '#7C4A31', '#A56A45', '#C98F64', '#E0B08A'], CAMISAS = ['#F4C34F', '#F6E8CE', '#D85C3D', '#468EAD', '#8E4B78'];
   const INICIO = ['menu', 'crear', 'confirma', 'dos'], NAV = [['inventario', 'inv', 'Inventario'], ['suplidores', 'sup', 'Suplidores'], ['fiados', 'fiado', 'Fiados'], ['finanzas', 'fin', 'Finanzas'], ['mejoras', 'mej', 'Mejoras']];
 
@@ -386,7 +402,7 @@
     if (da) { const n = [...document.querySelectorAll('[data-a],#parte,#nombre,#cant')].find(e => (e.dataset.a || e.id) === da && !e.disabled); (n || p).focus({ preventScroll: true }); }
     E.refrescaDefs();
   }
-  function abre(v) { vista = v; marca = prueba = null; if (v !== 'fiados') historia = null; pinta(); }
+  function abre(v) { vista = v; marca = prueba = null; diaVe = 0; if (v === 'semana') $('avisos').textContent = ''; if (v !== 'fiados') historia = null; pinta(); }
   function cierra() { vista = !s ? 'menu' : s.fase === 'preparar' ? 'manana' : s.fase === 'cerrado' ? 'cierre' : null; historia = marca = prueba = null; pinta(); }
   function entra(nuevo) { E.suelta(true); for (const c of gente) E.quita(c); s = nuevo; gente = []; act = null; sig = s.plan.hechas; luzFuera = R.sinLuz(s); mojado = R.llueve(s); env = null; verEnv = false; const l = R.llamada(s); if (l && l.est === 'prepara') preparaEnvio(l); cierra(); E.encuadra(); }
   function alMenu() { for (const c of gente) E.quita(c); gente = []; act = env = null; s = null; mojado = false; E.clima(0, false); Sonido.lluvia(false); previa = Guardado.cargar(); vista = 'menu'; E.calle(previa.s || { avatar: 'duena' }); E.luz(480, false); pinta(); E.encuadra(); }
@@ -447,6 +463,7 @@
     },
     deco(t, o) { if (R.tieneDeco(s, t, o)) { R.decorar(s, t, o); prueba = null; guarda(); } else prueba = prueba && prueba[0] === t && prueba[1] === o ? null : [t, o]; pinta(); },
     compraDeco() { if (!prueba) return; const [t, o] = prueba, r = R.decorar(s, t, o); if (!r.ok) return aviso(r.msg, 'mal'); prueba = null; Sonido.toca('logro'); aviso(`${DECORA[t].n}: ${DECORA[t].op[o].n.toLowerCase()}. ¡Quedó bonito!`, 'bien'); guarda(); pinta(); },
+    verDia(n) { diaVe = +n; pinta(); },
     historia(k) { historia = k || null; pinta(); },
     pedir(k) { const antes = { ...s.logros }, r = R.pedirAbono(s, k); if (!r.ok) return aviso(r.msg); aviso(r.monto ? `${CLIENTES[k].n} abonó ${din(r.monto)}.` : `${CLIENTES[k].n}: «Dame un chancecito».`, r.monto ? 'bien' : ''); if (r.monto) Sonido.toca('caja'); logro(antes); premia(); guarda(); pinta(); },
     elige(m) { elegida = m; pinta(); },
